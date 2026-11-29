@@ -4,12 +4,12 @@
 const AppConfig = {
   // URL base del backend Spring Boot (configurable en tiempo de ejecución)
   DEFAULT_BASE_URL: 'http://localhost:8080',
-  
+
   // Canal de dispositivo exigido por el backend para el control de sesión única
   DEVICE_CHANNEL: 'WEB',
 
   // Timeout para peticiones de red (milisegundos)
-  TIMEOUT_MS: 15000,
+  TIMEOUT_MS: 30000,
 
   // Clave en almacenamiento local
   STORAGE_KEYS: {
@@ -41,7 +41,8 @@ const AppConfig = {
       consultarPago: `${base}/pagos/consultar`,
       historial: `${base}/pagos/historial`,
       cuentas: `${base}/cuentas/buscar`,
-      cliente: `${base}/clientes/consultar`
+      cliente: `${base}/clientes/consultar`,
+      registroCliente: `${base}/clientes`
     };
   }
 };

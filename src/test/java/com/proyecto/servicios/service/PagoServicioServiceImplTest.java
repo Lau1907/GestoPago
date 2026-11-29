@@ -1,5 +1,6 @@
 package com.proyecto.servicios.service;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.proyecto.servicios.client.GestoPagoPaymentClient;
 import com.proyecto.servicios.entity.gestopago.EstadoTransaccion;
 import com.proyecto.servicios.entity.gestopago.GestoPagoToken;
@@ -9,10 +10,10 @@ import com.proyecto.servicios.entity.onboarding.Cuenta;
 import com.proyecto.servicios.entity.onboarding.EstatusCuenta;
 import com.proyecto.servicios.exception.*;
 import com.proyecto.servicios.model.gestopago.*;
+import com.proyecto.servicios.repositorys.gestopago.CatalogoProductoRepository;
 import com.proyecto.servicios.repositorys.gestopago.TransaccionPagoRepository;
 import com.proyecto.servicios.repositorys.onboarding.CuentaRepository;
 import com.proyecto.servicios.service.Impl.PagoServicioServiceImpl;
-import feign.FeignException;
 import feign.Request;
 import feign.RequestTemplate;
 import feign.RetryableException;
@@ -22,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -52,6 +54,15 @@ class PagoServicioServiceImplTest {
     @Mock
     private GestoPagoTokenService gestoPagoTokenService;
 
+    @Mock
+    private CatalogoProductoRepository catalogoProductoRepository;
+
+    @Mock
+    private AesEncryptionService aesEncryptionService;
+
+    @Spy
+    private ObjectMapper objectMapper = new ObjectMapper();
+
     @InjectMocks
     private PagoServicioServiceImpl pagoServicioService;
 
@@ -65,6 +76,7 @@ class PagoServicioServiceImplTest {
     void setUp() {
         ReflectionTestUtils.setField(pagoServicioService, "idDistribuidor", 83);
         ReflectionTestUtils.setField(pagoServicioService, "codigoDispositivo", "GPS83-TPV-17");
+        lenient().when(aesEncryptionService.encrypt(anyString())).thenReturn("mock_encrypted_signed");
 
         clienteDummy = Cliente.builder()
                 .id(1)
@@ -134,7 +146,8 @@ class PagoServicioServiceImplTest {
 
         when(transaccionPagoRepository.save(any(TransaccionPago.class))).thenAnswer(invocation -> {
             TransaccionPago t = invocation.getArgument(0);
-            if (t.getId() == null) t.setId(101);
+            if (t.getId() == null)
+                t.setId(101);
             return t;
         });
 
@@ -348,13 +361,13 @@ class PagoServicioServiceImplTest {
         when(gestoPagoProductService.obtenerProductos()).thenReturn(catalogoDummy);
         when(gestoPagoTokenService.obtenerTokenActivo(83, "GPS83-TPV-17")).thenReturn(Optional.of(tokenDummy));
 
-        when(transaccionPagoRepository.save(any(TransaccionPago.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(transaccionPagoRepository.save(any(TransaccionPago.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
 
         Request request = Request.create(Request.HttpMethod.POST, "/sistema/service/sendTx.do",
                 new HashMap<>(), null, new RequestTemplate());
         RetryableException retryableException = new RetryableException(
-                504, "Read timed out with GestoPago", Request.HttpMethod.POST, new Date(), request);
-
+                504, "Read timed out with GestoPago", Request.HttpMethod.POST, (Long) null, request);
         when(gestoPagoPaymentClient.sendTx(anyString(), anyInt(), anyString(), anyString(), any(), any(), any()))
                 .thenThrow(retryableException);
 
@@ -370,9 +383,8 @@ class PagoServicioServiceImplTest {
         verify(cuentaRepository, never()).save(cuentaDummy);
 
         // Verificar que la transacción quedó guardada en TIMEOUT_REVISION
-        verify(transaccionPagoRepository, atLeastOnce()).save(argThat(tx ->
-                tx.getEstatus() == EstadoTransaccion.TIMEOUT_REVISION
-        ));
+        verify(transaccionPagoRepository, atLeastOnce())
+                .save(argThat(tx -> tx.getEstatus() == EstadoTransaccion.TIMEOUT_REVISION));
     }
 
     @Test
@@ -384,7 +396,8 @@ class PagoServicioServiceImplTest {
         when(gestoPagoProductService.obtenerProductos()).thenReturn(catalogoDummy);
         when(gestoPagoTokenService.obtenerTokenActivo(83, "GPS83-TPV-17")).thenReturn(Optional.of(tokenDummy));
 
-        when(transaccionPagoRepository.save(any(TransaccionPago.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(transaccionPagoRepository.save(any(TransaccionPago.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
 
         String xmlRechazo = """
                 <?xml version="1.0" encoding="UTF-8"?>
@@ -393,26 +406,34 @@ class PagoServicioServiceImplTest {
                         <CODIGO>02</CODIGO>
                         <TEXTO>Referencia de servicio no valida o contrato vencido</TEXTO>
                     </MENSAJE>
+                    <TRANSACCION>
+                        <ID_TRANSACCION>PROV-999</ID_TRANSACCION>
+                        <FOLIO>GP-REJ-01</FOLIO>
+                        <AUTORIZACION>-1</AUTORIZACION>
+                    </TRANSACCION>
                 </RESPONSE>
                 """;
 
         when(gestoPagoPaymentClient.sendTx(anyString(), anyInt(), anyString(), anyString(), any(), any(), any()))
                 .thenReturn(xmlRechazo);
 
-        // Act & Assert
-        ExternalIntegrationException ex = assertThrows(ExternalIntegrationException.class,
-                () -> pagoServicioService.pagarServicio(requestValido));
+        // Act
+        PagoServicioResponse response = pagoServicioService.pagarServicio(requestValido);
 
-        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatus());
-        assertTrue(ex.getMessage().contains("Referencia de servicio no valida"));
+        // Assert
+        assertNotNull(response);
+        assertEquals("FALLIDA", response.getEstado());
+        assertEquals("02", response.getCodigoGestoPago());
+        assertEquals("Referencia de servicio no valida o contrato vencido", response.getMensajeGestoPago());
+        assertEquals("-1", response.getAutorizacionGestoPago());
+        assertEquals("PROV-999", response.getIdTransaccionProveedor());
 
         // El saldo permanece intacto
         assertEquals(new BigDecimal("1000.00"), cuentaDummy.getSaldo());
         verify(cuentaRepository, never()).save(cuentaDummy);
 
-        verify(transaccionPagoRepository, atLeastOnce()).save(argThat(tx ->
-                tx.getEstatus() == EstadoTransaccion.FALLIDA && "02".equals(tx.getCodigoRespuestaGestoPago())
-        ));
+        verify(transaccionPagoRepository, atLeastOnce()).save(argThat(
+                tx -> tx.getEstatus() == EstadoTransaccion.FALLIDA && "02".equals(tx.getCodigoRespuestaGestoPago())));
     }
 
     @Test
@@ -471,10 +492,9 @@ class PagoServicioServiceImplTest {
     }
 
     @Test
-    @DisplayName("Modo Mock: Debe procesar el pago exitosamente y debitar saldo simulando respuesta sendTx ante 401")
-    void pagarServicio_ModoMockActivo_ProcesaPagoExitosamente() {
+    @DisplayName("Sin modo mock: Ante 401 de sendTx debe marcar FALLIDA, no debitar saldo y lanzar ExternalIntegrationException")
+    void pagarServicio_Error401SendTx_MarcaFallidaYNoDebita() {
         // Arrange
-        ReflectionTestUtils.setField(pagoServicioService, "mockEnabled", true);
         ReflectionTestUtils.setField(pagoServicioService, "password", "");
         ReflectionTestUtils.setField(pagoServicioService, "idDistribuidor", 83);
         ReflectionTestUtils.setField(pagoServicioService, "codigoDispositivo", "GPS83-TPV-17");
@@ -483,24 +503,68 @@ class PagoServicioServiceImplTest {
         when(cuentaRepository.findByNumeroCuentaForUpdate("1234567890")).thenReturn(Optional.of(cuentaDummy));
         when(gestoPagoProductService.obtenerProductos()).thenReturn(catalogoDummy);
         when(gestoPagoTokenService.obtenerTokenActivo(eq(83), eq("GPS83-TPV-17"))).thenReturn(Optional.of(tokenDummy));
-        when(transaccionPagoRepository.save(any(TransaccionPago.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(transaccionPagoRepository.save(any(TransaccionPago.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
 
         feign.Request feignRequest = feign.Request.create(feign.Request.HttpMethod.POST, "/sistema/service/sendTx.do",
                 new java.util.HashMap<>(), null, new feign.RequestTemplate());
-        feign.FeignException.Unauthorized unauthorized = new feign.FeignException.Unauthorized("Unauthorized", feignRequest, null, new java.util.HashMap<>());
+        feign.FeignException.Unauthorized unauthorized = new feign.FeignException.Unauthorized("Unauthorized",
+                feignRequest, null, new java.util.HashMap<>());
         when(gestoPagoPaymentClient.sendTx(any(), any(), any(), any(), any(), any(), any())).thenThrow(unauthorized);
 
-        // Act
+        // Act & Assert
+        ExternalIntegrationException ex = assertThrows(ExternalIntegrationException.class,
+                () -> pagoServicioService.pagarServicio(requestValido));
+
+        assertEquals(HttpStatus.UNAUTHORIZED, ex.getStatus());
+        assertEquals(new BigDecimal("1000.00"), cuentaDummy.getSaldo());
+        verify(cuentaRepository, never()).save(cuentaDummy);
+        verify(gestoPagoPaymentClient, times(1)).sendTx(any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("Pagar servicio exitoso utilizando sendTxEncrypted")
+    void pagarServicio_Exitoso_ConSendTxEncrypted() {
+        when(transaccionPagoRepository.findByIdempotencyKey(anyString())).thenReturn(Optional.empty());
+        when(cuentaRepository.findByNumeroCuentaForUpdate(anyString())).thenReturn(Optional.of(cuentaDummy));
+        when(gestoPagoProductService.obtenerProductos()).thenReturn(catalogoDummy);
+        when(gestoPagoTokenService.obtenerTokenActivo(anyInt(), anyString())).thenReturn(Optional.of(tokenDummy));
+        when(catalogoProductoRepository.findByIdProducto(185)).thenReturn(Optional.empty());
+
+        when(aesEncryptionService.encrypt(anyString())).thenReturn("cifrado_base64_signed");
+
+        String xmlExito = """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <RESPONSE>
+                    <MENSAJE>
+                        <CODIGO>01</CODIGO>
+                        <TEXTO>TRANSACCION EXITOSA</TEXTO>
+                    </MENSAJE>
+                    <TRANSACCION>
+                        <ID_TRANSACCION>TX-12345</ID_TRANSACCION>
+                        <FOLIO>FL-778899</FOLIO>
+                        <AUTORIZACION>AUTH-ENC</AUTORIZACION>
+                        <FECHA>2026-10-27 17:00:00</FECHA>
+                        <MONTO>10.00</MONTO>
+                        <TICKET>TICKET-ENC</TICKET>
+                    </TRANSACCION>
+                </RESPONSE>
+                """;
+        when(gestoPagoPaymentClient.sendTxEncrypted(anyString(), any(), anyString(), eq("cifrado_base64_signed")))
+                .thenReturn(xmlExito);
+
+        when(transaccionPagoRepository.save(any(TransaccionPago.class))).thenAnswer(invocation -> {
+            TransaccionPago tx = invocation.getArgument(0);
+            tx.setId(100);
+            return tx;
+        });
+
         PagoServicioResponse response = pagoServicioService.pagarServicio(requestValido);
 
-        // Assert
         assertNotNull(response);
         assertEquals("EXITOSA", response.getEstado());
-        assertEquals("01", response.getCodigoGestoPago());
-        assertNotNull(response.getFolioGestoPago());
-        assertTrue(response.getFolioGestoPago().startsWith("MOCK-"));
-        assertEquals(new BigDecimal("990.00"), cuentaDummy.getSaldo());
-        verify(cuentaRepository, times(1)).save(cuentaDummy);
-        verify(gestoPagoPaymentClient, times(1)).sendTx(any(), any(), any(), any(), any(), any(), any());
+        assertEquals("FL-778899", response.getFolioGestoPago());
+        assertEquals("AUTH-ENC", response.getAutorizacionGestoPago());
+        verify(gestoPagoPaymentClient).sendTxEncrypted(anyString(), any(), anyString(), eq("cifrado_base64_signed"));
     }
 }

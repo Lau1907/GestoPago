@@ -2,6 +2,7 @@ package com.proyecto.servicios.client;
 
 import com.proyecto.servicios.config.GestoPagoFeignConfig;
 import org.springframework.cloud.openfeign.FeignClient;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -10,16 +11,24 @@ import org.springframework.web.bind.annotation.RequestParam;
 public interface GestoPagoPaymentClient {
 
     /**
-     * Consume el servicio externo transaccional POST /sistema/service/sendTx.do de GestoPago.
+     * Consume el servicio externo transaccional POST /sistema/service/sendTx.do con payload cifrado (application/x-www-form-urlencoded).
      *
-     * @param bearerToken       Cabecera de autenticación "Bearer <token>"
-     * @param idProducto        Identificador del producto en el catálogo GestoPago
-     * @param monto             Monto de la transacción a pagar
-     * @param referencia        Número de cuenta, teléfono o contrato del servicio
-     * @param digitoVerificador Dígito verificador opcional según catálogo
-     * @param tipoFront         Tipo front del catálogo opcional
-     * @param idServicio        Identificador del servicio opcional
+     * @param bearerToken Cabecera de autenticación "Bearer <token>"
+     * @param apiKey      Cabecera opcional "X-API-Key"
+     * @param random      Identificador aleatorio / timestamp de la transacción
+     * @param signed      Payload JSON cifrado con AES-256-CBC codificado en Base64
      * @return Cadena con la respuesta transaccional en formato XML
+     */
+    @PostMapping(value = "/sistema/service/sendTx.do", consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE)
+    String sendTxEncrypted(
+            @RequestHeader("Authorization") String bearerToken,
+            @RequestHeader(value = "X-API-Key", required = false) String apiKey,
+            @RequestParam("random") String random,
+            @RequestParam("signed") String signed
+    );
+
+    /**
+     * Consume el servicio externo transaccional POST /sistema/service/sendTx.do de GestoPago (modo compatibilidad legacy).
      */
     @PostMapping(value = "/sistema/service/sendTx.do")
     String sendTx(

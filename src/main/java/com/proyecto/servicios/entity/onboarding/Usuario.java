@@ -45,6 +45,9 @@ public class Usuario {
     @Column(name = "fecha_actualizacion", nullable = false)
     private LocalDateTime fechaActualizacion;
 
+    @Column(name = "pin_hash", length = 100)
+    private String pinHash;
+
     @PrePersist
     public void prePersist() {
         LocalDateTime now = LocalDateTime.now();

@@ -54,23 +54,27 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .exceptionHandling(exceptions -> exceptions
                         .authenticationEntryPoint(jwtAuthenticationEntryPoint)
-                        .accessDeniedHandler(jwtAccessDeniedHandler)
-                )
+                        .accessDeniedHandler(jwtAccessDeniedHandler))
                 .authorizeHttpRequests(auth -> auth
                         // Preflight CORS: OPTIONS siempre libre
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                        // Rutas públicas especificadas (Autenticación libre de restricciones para login y 2FA)
+                        // Rutas públicas especificadas (Autenticación libre de restricciones para login
+                        // y 2FA)
                         .requestMatchers("/auth/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/clientes").permitAll()
                         .requestMatchers("/h2-console/**").permitAll()
                         .requestMatchers("/swagger-ui/**", "/v3/api-docs/**", "/swagger-ui.html").permitAll()
                         .requestMatchers("/actuator/health").permitAll()
+                        // Imágenes de servicios y referencias de GestoPago cargadas por etiquetas <img>
+                        .requestMatchers(HttpMethod.GET, "/gestopago/servicios/logo/**",
+                                "/gestopago/referencias/imagen/**")
+                        .permitAll()
                         // Rutas de actividades anteriores preservadas como públicas (CRUD Personas)
                         .requestMatchers("/personas", "/personasActualiza", "/personasElimina").permitAll()
-                        // Rutas transaccionales y de negocio (/pagos/**, /gestopago/**, /cuentas/**, /clientes/consultar)
+                        // Rutas transaccionales y de negocio (/pagos/**, /gestopago/**, /cuentas/**,
+                        // /clientes/consultar)
                         // EXIGEN AUTENTICACIÓN ESTRICTA (NUNCA ANÓNIMO)
-                        .anyRequest().authenticated()
-                )
+                        .anyRequest().authenticated())
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
