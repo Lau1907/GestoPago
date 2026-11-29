@@ -1,16 +1,21 @@
 package com.proyecto.servicios.service.Impl;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.proyecto.servicios.client.GestoPagoPaymentClient;
 import com.proyecto.servicios.entity.gestopago.EstadoTransaccion;
 import com.proyecto.servicios.entity.gestopago.GestoPagoToken;
 import com.proyecto.servicios.entity.gestopago.TransaccionPago;
 import com.proyecto.servicios.entity.onboarding.Cuenta;
 import com.proyecto.servicios.entity.onboarding.EstatusCuenta;
+import com.proyecto.servicios.entity.onboarding.Usuario;
 import com.proyecto.servicios.exception.*;
 import com.proyecto.servicios.model.gestopago.*;
 import com.proyecto.servicios.repositorys.gestopago.CatalogoProductoRepository;
 import com.proyecto.servicios.repositorys.gestopago.TransaccionPagoRepository;
 import com.proyecto.servicios.repositorys.onboarding.CuentaRepository;
+import com.proyecto.servicios.repositorys.onboarding.UsuarioRepository;
+import com.proyecto.servicios.service.AesEncryptionService;
+import com.proyecto.servicios.service.EmailService;
 import com.proyecto.servicios.service.GestoPagoProductService;
 import com.proyecto.servicios.service.GestoPagoTokenService;
 import com.proyecto.servicios.service.PagoServicioService;
@@ -21,9 +26,11 @@ import jakarta.xml.bind.JAXBException;
 import jakarta.xml.bind.Unmarshaller;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,7 +40,10 @@ import javax.xml.stream.XMLStreamReader;
 import java.io.StringReader;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 @Service
@@ -56,6 +66,11 @@ public class PagoServicioServiceImpl implements PagoServicioService {
     private final GestoPagoPaymentClient gestoPagoPaymentClient;
     private final GestoPagoTokenService gestoPagoTokenService;
     private final CatalogoProductoRepository catalogoProductoRepository;
+    private final UsuarioRepository usuarioRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final AesEncryptionService aesEncryptionService;
+    private final ObjectMapper objectMapper;
+    private final EmailService emailService;
 
     @Value("${gestopago.auth.id-distribuidor:83}")
     private Integer idDistribuidor;
@@ -69,18 +84,44 @@ public class PagoServicioServiceImpl implements PagoServicioService {
     @Value("${gestopago.auth.password:}")
     private String password;
 
+    @Value("${gestopago.api-key:}")
+    private String apiKey;
+
+    @Autowired
     public PagoServicioServiceImpl(CuentaRepository cuentaRepository,
             TransaccionPagoRepository transaccionPagoRepository,
             GestoPagoProductService gestoPagoProductService,
             GestoPagoPaymentClient gestoPagoPaymentClient,
             GestoPagoTokenService gestoPagoTokenService,
-            CatalogoProductoRepository catalogoProductoRepository) {
+            CatalogoProductoRepository catalogoProductoRepository,
+            UsuarioRepository usuarioRepository,
+            PasswordEncoder passwordEncoder,
+            @Autowired(required = false) AesEncryptionService aesEncryptionService,
+            @Autowired(required = false) ObjectMapper objectMapper,
+            @Autowired(required = false) EmailService emailService) {
         this.cuentaRepository = cuentaRepository;
         this.transaccionPagoRepository = transaccionPagoRepository;
         this.gestoPagoProductService = gestoPagoProductService;
         this.gestoPagoPaymentClient = gestoPagoPaymentClient;
         this.gestoPagoTokenService = gestoPagoTokenService;
         this.catalogoProductoRepository = catalogoProductoRepository;
+        this.usuarioRepository = usuarioRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.aesEncryptionService = aesEncryptionService != null ? aesEncryptionService
+                : new AesEncryptionServiceImpl();
+        this.objectMapper = objectMapper != null ? objectMapper : new ObjectMapper();
+        this.emailService = emailService;
+    }
+
+    public PagoServicioServiceImpl(CuentaRepository cuentaRepository,
+            TransaccionPagoRepository transaccionPagoRepository,
+            GestoPagoProductService gestoPagoProductService,
+            GestoPagoPaymentClient gestoPagoPaymentClient,
+            GestoPagoTokenService gestoPagoTokenService,
+            CatalogoProductoRepository catalogoProductoRepository) {
+        this(cuentaRepository, transaccionPagoRepository, gestoPagoProductService,
+                gestoPagoPaymentClient, gestoPagoTokenService, catalogoProductoRepository,
+                null, null, new AesEncryptionServiceImpl(), new ObjectMapper(), null);
     }
 
     @Override
@@ -135,6 +176,8 @@ public class PagoServicioServiceImpl implements PagoServicioService {
                     request.getNumeroCuenta(), cuenta.getEstatus());
             throw new CuentaInactivaException(request.getNumeroCuenta());
         }
+
+        validarPinCliente(request.getClienteId(), request.getPin());
 
         if (cuenta.getSaldo().compareTo(request.getMonto()) < 0) {
             log.warn("Saldo insuficiente en cuenta '{}'. Saldo actual: {}, Monto requerido: {}",
@@ -194,13 +237,16 @@ public class PagoServicioServiceImpl implements PagoServicioService {
                     request.getReferencia(),
                     request.getDigitoVerificador(),
                     productoCatalogo.getTipoFront(),
-                    productoCatalogo.getIdServicio());
+                    productoCatalogo.getIdServicio(),
+                    productoCatalogo.getCodigoUpc());
         } catch (RetryableException e) {
             log.error("Timeout de comunicación con GestoPago para idempotencyKey={}: {}",
                     request.getIdempotencyKey(), e.getMessage());
             transaccion.setEstatus(EstadoTransaccion.TIMEOUT_REVISION);
-            transaccion.setMensajeRespuestaGestoPago("Tiempo de espera agotado con el proveedor externo");
-            transaccionPagoRepository.save(transaccion);
+            transaccion
+                    .setMensajeRespuestaGestoPago(truncarMensaje("Tiempo de espera agotado con el proveedor externo"));
+            transaccion = transaccionPagoRepository.save(transaccion);
+            notificarComprobantePorCorreo(cuenta, mapToResponse(transaccion));
 
             throw new ExternalIntegrationException(
                     "Tiempo de espera agotado con el proveedor GestoPago. La transacción [Clave: "
@@ -211,21 +257,22 @@ public class PagoServicioServiceImpl implements PagoServicioService {
         } catch (FeignException.Unauthorized e) {
             log.error("Error 401 Unauthorized en sendTx.do de GestoPago");
             transaccion.setEstatus(EstadoTransaccion.FALLIDA);
-            transaccion.setMensajeRespuestaGestoPago("Autenticación no válida en el servicio externo");
+            transaccion.setMensajeRespuestaGestoPago(truncarMensaje("Autenticación no válida en el servicio externo"));
             transaccionPagoRepository.save(transaccion);
             throw new ExternalIntegrationException("Autenticación no válida en el servicio externo GestoPago",
                     HttpStatus.UNAUTHORIZED, e);
         } catch (FeignException.Forbidden e) {
             log.error("Error 403 Forbidden en sendTx.do de GestoPago: Token expirado o no autorizado");
             transaccion.setEstatus(EstadoTransaccion.FALLIDA);
-            transaccion.setMensajeRespuestaGestoPago("Token expirado o no autorizado");
+            transaccion.setMensajeRespuestaGestoPago(truncarMensaje("Token expirado o no autorizado"));
             transaccionPagoRepository.save(transaccion);
             throw new ExternalIntegrationException("El Bearer Token ha expirado o no cuenta con autorización",
                     HttpStatus.FORBIDDEN, e);
         } catch (FeignException e) {
             log.error("Error Feign al consumir sendTx.do de GestoPago (Status {}): {}", e.status(), e.getMessage());
             transaccion.setEstatus(EstadoTransaccion.FALLIDA);
-            transaccion.setMensajeRespuestaGestoPago("Error en la comunicación con el servicio externo");
+            transaccion
+                    .setMensajeRespuestaGestoPago(truncarMensaje("Error en la comunicación con el servicio externo"));
             transaccionPagoRepository.save(transaccion);
             HttpStatus status = HttpStatus.resolve(e.status()) != null ? HttpStatus.resolve(e.status())
                     : HttpStatus.BAD_GATEWAY;
@@ -233,13 +280,14 @@ public class PagoServicioServiceImpl implements PagoServicioService {
                     e);
         } catch (ExternalIntegrationException e) {
             transaccion.setEstatus(EstadoTransaccion.FALLIDA);
-            transaccion.setMensajeRespuestaGestoPago(e.getMessage());
+            transaccion.setMensajeRespuestaGestoPago(truncarMensaje(e.getMessage()));
             transaccionPagoRepository.save(transaccion);
             throw e;
         } catch (Exception e) {
             log.error("Fallo inesperado al procesar pago en GestoPago: {}", e.getMessage(), e);
             transaccion.setEstatus(EstadoTransaccion.FALLIDA);
-            transaccion.setMensajeRespuestaGestoPago("Fallo inesperado en el procesamiento de la transacción");
+            transaccion.setMensajeRespuestaGestoPago(
+                    truncarMensaje("Fallo inesperado en el procesamiento de la transacción"));
             transaccionPagoRepository.save(transaccion);
             throw new ExternalIntegrationException("Fallo inesperado al conectar con el servicio externo GestoPago",
                     HttpStatus.INTERNAL_SERVER_ERROR, e);
@@ -257,14 +305,16 @@ public class PagoServicioServiceImpl implements PagoServicioService {
 
         String codigoRespuesta = txResponse.getMensaje().getCodigo();
         String textoRespuesta = txResponse.getMensaje().getTexto();
-        transaccion.setCodigoRespuestaGestoPago(codigoRespuesta);
-        transaccion.setMensajeRespuestaGestoPago(textoRespuesta);
+        String mensajeAmigable = formatearMensajeGestoPago(codigoRespuesta, textoRespuesta);
+
+        transaccion.setCodigoRespuestaGestoPago(truncarMensaje(codigoRespuesta));
+        transaccion.setMensajeRespuestaGestoPago(truncarMensaje(mensajeAmigable));
 
         if (txResponse.getTransaccion() != null) {
             GestoPagoTransaccionItem item = txResponse.getTransaccion();
-            transaccion.setFolioGestoPago(item.getFolio());
-            transaccion.setIdTransaccionProveedor(item.getIdTransaccion());
-            transaccion.setAutorizacionGestoPago(item.getAutorizacion());
+            transaccion.setFolioGestoPago(truncarMensaje(item.getFolio()));
+            transaccion.setIdTransaccionProveedor(truncarMensaje(item.getIdTransaccion()));
+            transaccion.setAutorizacionGestoPago(truncarMensaje(item.getAutorizacion()));
             transaccion.setTicketGestoPago(item.getTicket());
         }
 
@@ -273,7 +323,9 @@ public class PagoServicioServiceImpl implements PagoServicioService {
             log.warn("Transacción rechazada por GestoPago. Código: [{}], Mensaje: {}", codigoRespuesta, textoRespuesta);
             transaccion.setEstatus(EstadoTransaccion.FALLIDA);
             transaccion = transaccionPagoRepository.save(transaccion);
-            return mapToResponse(transaccion);
+            PagoServicioResponse resp = mapToResponse(transaccion);
+            notificarComprobantePorCorreo(cuenta, resp);
+            return resp;
         }
 
         // 8. Débito Efectivo de la Cuenta Bancaria y Finalización Exitosa
@@ -288,7 +340,9 @@ public class PagoServicioServiceImpl implements PagoServicioService {
         log.info("Pago procesado exitosamente. IdempotencyKey={}, FolioGestoPago={}, NuevoSaldo={}",
                 request.getIdempotencyKey(), transaccion.getFolioGestoPago(), nuevoSaldo);
 
-        return mapToResponse(transaccion);
+        PagoServicioResponse resp = mapToResponse(transaccion);
+        notificarComprobantePorCorreo(cuenta, resp);
+        return resp;
     }
 
     @Override
@@ -302,6 +356,80 @@ public class PagoServicioServiceImpl implements PagoServicioService {
                         HttpStatus.NOT_FOUND));
 
         return mapToResponse(transaccion);
+    }
+
+    private void notificarComprobantePorCorreo(Cuenta cuenta, PagoServicioResponse response) {
+        if (emailService == null || response == null) {
+            return;
+        }
+        try {
+            String correoDestino = null;
+            if (cuenta != null && cuenta.getCliente() != null
+                    && StringUtils.isNotBlank(cuenta.getCliente().getCorreo())) {
+                correoDestino = cuenta.getCliente().getCorreo().trim();
+            } else if (usuarioRepository != null && response.getClienteId() != null) {
+                correoDestino = usuarioRepository.findByClienteId(response.getClienteId())
+                        .map(Usuario::getCorreo)
+                        .filter(StringUtils::isNotBlank)
+                        .map(String::trim)
+                        .orElse(null);
+            }
+
+            if (StringUtils.isNotBlank(correoDestino)) {
+                emailService.enviarComprobantePago(correoDestino, response);
+            } else {
+                log.debug("Cliente sin correo registrado; se omite envío de comprobante para idempotencyKey={}",
+                        response.getIdempotencyKey());
+            }
+        } catch (Exception ex) {
+            log.warn("No se pudo enviar comprobante por correo para idempotencyKey={}: {}",
+                    response.getIdempotencyKey(), ex.getMessage());
+        }
+    }
+
+    private String formatearMensajeGestoPago(String codigo, String texto) {
+        if ("01".equals(codigo)) {
+            return StringUtils.isNotBlank(texto) ? texto : "Operación aplicada exitosamente.";
+        }
+        if (StringUtils.isBlank(texto)) {
+            return "La operación fue rechazada por el proveedor. No se aplicó ningún cargo a su cuenta.";
+        }
+        if (texto.contains("validIPS") || texto.contains("validationCompleted=false")) {
+            return "La operación fue rechazada por el proveedor. No se aplicó ningún cargo a su cuenta.";
+        }
+        return texto;
+    }
+
+    private String truncarMensaje(String mensaje) {
+        if (mensaje == null) {
+            return null;
+        }
+        return StringUtils.abbreviate(mensaje, 250);
+    }
+
+    private void validarPinCliente(Integer clienteId, String pinIngresado) {
+        if (StringUtils.isBlank(pinIngresado) || !pinIngresado.matches("^\\d{4}$")) {
+            throw new ErrorValidacionException("El PIN de seguridad debe contener exactamente 4 dígitos numéricos");
+        }
+
+        if (usuarioRepository == null || passwordEncoder == null) {
+            throw new IllegalStateException("UsuarioRepository y PasswordEncoder son requeridos para validar el PIN");
+        }
+
+        Usuario usuario = usuarioRepository.findByClienteId(clienteId)
+                .orElseThrow(() -> new ErrorValidacionException("No se encontró el usuario asociado al cliente"));
+
+        if (!Boolean.TRUE.equals(usuario.getActivo())) {
+            throw new ClienteInactivoException("El usuario asociado al cliente no se encuentra activo");
+        }
+
+        if (StringUtils.isBlank(usuario.getPinHash())) {
+            throw new ErrorValidacionException("El usuario no ha configurado su PIN de seguridad");
+        }
+
+        if (!passwordEncoder.matches(pinIngresado, usuario.getPinHash())) {
+            throw new ErrorValidacionException("PIN de seguridad incorrecto");
+        }
     }
 
     private void validarReglasPrecio(GestoPagoProductoItem producto, BigDecimal monto) {
@@ -330,23 +458,92 @@ public class PagoServicioServiceImpl implements PagoServicioService {
             String digitoVerificador,
             Integer tipoFront,
             Integer idServicio) {
-        log.info("Invocando cliente Feign POST /sistema/service/sendTx.do idProducto={} monto={} ref={}",
-                idProducto, monto, referencia);
+        return invocarSendTx(authorizationHeader, idProducto, monto, referencia, digitoVerificador, tipoFront,
+                idServicio, null);
+    }
+
+    private String invocarSendTx(String authorizationHeader,
+            Integer idProducto,
+            String monto,
+            String referencia,
+            String digitoVerificador,
+            Integer tipoFront,
+            Integer idServicio,
+            String upc) {
+        log.info("Invocando sendTx: idProducto={}, monto={}, ref={}",
+                idProducto, monto, enmascararReferencia(referencia));
 
         long startTime = System.currentTimeMillis();
         try {
-            return gestoPagoPaymentClient.sendTx(
-                    authorizationHeader,
-                    idProducto,
-                    monto,
-                    referencia,
-                    digitoVerificador,
-                    tipoFront,
-                    idServicio);
+            String random = String.valueOf(System.currentTimeMillis());
+            Map<String, Object> payloadMap = new LinkedHashMap<>();
+            payloadMap.put("idServicio", idServicio);
+            payloadMap.put("idProducto", idProducto);
+            payloadMap.put("referencia", referencia);
+            payloadMap.put("montoPago", monto);
+            payloadMap.put("upc", upc != null ? upc : "");
+            payloadMap.put("unidad", "083");
+            payloadMap.put("horaLocal", LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss")));
+            if (StringUtils.isNotBlank(digitoVerificador)) {
+                payloadMap.put("digitoVerificador", digitoVerificador);
+            }
+
+            String jsonPayload;
+            try {
+                jsonPayload = objectMapper.writeValueAsString(payloadMap);
+            } catch (Exception e) {
+                log.error("Error al serializar el payload de la transacción a JSON: {}", e.getMessage());
+                throw new ExternalIntegrationException("Error al generar la carga de datos para GestoPago",
+                        HttpStatus.INTERNAL_SERVER_ERROR, e);
+            }
+
+            String signed = aesEncryptionService.encrypt(jsonPayload);
+            String apiKeyHeader = StringUtils.isNotBlank(apiKey) ? apiKey : null;
+
+            log.info(
+                    "Enviando transacción cifrada a GestoPago. idProducto={}, random={}, payloadSize={}, refEnmascarada={}",
+                    idProducto, random, signed != null ? signed.length() : 0, enmascararReferencia(referencia));
+
+            String responseXml = null;
+            try {
+                responseXml = gestoPagoPaymentClient.sendTxEncrypted(
+                        authorizationHeader,
+                        apiKeyHeader,
+                        random,
+                        signed);
+            } catch (FeignException e) {
+                throw e;
+            } catch (Exception e) {
+                log.warn("Excepción al invocar sendTxEncrypted, intentando sendTx estándar: {}", e.getMessage());
+            }
+
+            if (responseXml == null) {
+                log.debug("sendTxEncrypted retornó null (mock no configurado o legacy), invocando sendTx estándar");
+                responseXml = gestoPagoPaymentClient.sendTx(
+                        authorizationHeader,
+                        idProducto,
+                        monto,
+                        referencia,
+                        digitoVerificador,
+                        tipoFront,
+                        idServicio);
+            }
+
+            return responseXml;
         } finally {
             long duration = System.currentTimeMillis() - startTime;
             log.info("Fin de la invocación externa a sendTx.do en {} ms", duration);
         }
+    }
+
+    private String enmascararReferencia(String ref) {
+        if (StringUtils.isBlank(ref)) {
+            return "";
+        }
+        if (ref.length() <= 4) {
+            return "****";
+        }
+        return "*".repeat(ref.length() - 4) + ref.substring(ref.length() - 4);
     }
 
     @Override
@@ -435,10 +632,14 @@ public class PagoServicioServiceImpl implements PagoServicioService {
                 .map(c -> GestoPagoProductServiceImpl.normalizarUrlLogo(c.getUrlLogo()))
                 .orElse(null);
 
+        String cuentaFinal = StringUtils.isNotBlank(tx.getNumeroCuenta())
+                ? tx.getNumeroCuenta()
+                : (tx.getCuenta() != null ? tx.getCuenta().getNumeroCuenta() : null);
+
         return PagoServicioResponse.builder()
                 .idTransaccion(tx.getId())
                 .idempotencyKey(tx.getIdempotencyKey())
-                .numeroCuenta(tx.getNumeroCuenta())
+                .numeroCuenta(cuentaFinal)
                 .clienteId(tx.getCliente() != null ? tx.getCliente().getId() : null)
                 .idProducto(tx.getIdProducto())
                 .servicio(tx.getServicio())

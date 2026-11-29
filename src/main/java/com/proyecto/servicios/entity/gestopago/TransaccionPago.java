@@ -71,7 +71,7 @@ public class TransaccionPago {
     @Column(name = "codigo_respuesta_gestopago", length = 10)
     private String codigoRespuestaGestoPago;
 
-    @Column(name = "mensaje_respuesta_gestopago", length = 255)
+    @Column(name = "mensaje_respuesta_gestopago", columnDefinition = "TEXT")
     private String mensajeRespuestaGestoPago;
 
     @Column(name = "folio_gestopago", length = 50)

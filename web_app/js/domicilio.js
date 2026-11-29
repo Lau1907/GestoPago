@@ -1,12 +1,29 @@
 /**
  * Módulo de Autocompletado de Domicilio en México (Paso 3 KYC)
- * - Búsqueda por Código Postal (5 dígitos) vía API pública SEPOMEX / Zippopotam con timeout corto
- * - Cascada Estado -> Municipio/Alcaldía -> Colonia con catálogo local de respaldo
+ * - Búsqueda por Código Postal (5 dígitos) con catálogo local + APIs públicas con timeout corto
+ * - Cascada Estado -> Municipio/Alcaldía -> Colonia sin mezclar municipios incorrectos
  * - Opción "Otra / Ingresar manualmente" siempre disponible sin bloquear el registro
  */
 const Domicilio = {
   MANUAL_VALUE: '__MANUAL__',
   _ultimoCpConsultado: '',
+  _initialized: false,
+
+  /**
+   * Mapeo directo de Códigos Postales conocidos (evita municipios vacíos o erróneos)
+   */
+  CP_DIRECTO: {
+    '38204': { estado: 'Guanajuato', municipio: 'Comonfort', colonias: ['Centro', 'La Mezquitada', 'San Pablo', 'Los Remedios'] },
+    '38200': { estado: 'Guanajuato', municipio: 'Comonfort', colonias: ['Centro', 'San Francisco', 'La Huerta'] },
+    '37800': { estado: 'Guanajuato', municipio: 'Dolores Hidalgo Cuna de la Independencia Nacional', colonias: ['Centro', 'Los Reyes', 'San Antonio', 'El Llanito'] },
+    '37000': { estado: 'Guanajuato', municipio: 'León', colonias: ['Centro', 'Jardines del Moral', 'Panorama', 'San Jerónimo'] },
+    '36000': { estado: 'Guanajuato', municipio: 'Guanajuato', colonias: ['Centro', 'Marfil', 'Pastita', 'Presa de la Olla'] },
+    '36500': { estado: 'Guanajuato', municipio: 'Irapuato', colonias: ['Centro', 'Las Reynas', 'Moderna', 'Villas de Irapuato'] },
+    '38000': { estado: 'Guanajuato', municipio: 'Celaya', colonias: ['Centro', 'Alameda', 'Campestre', 'San Antonio'] },
+    '36700': { estado: 'Guanajuato', municipio: 'Salamanca', colonias: ['Centro', 'Bellavista', 'San Pedro'] },
+    '37700': { estado: 'Guanajuato', municipio: 'San Miguel de Allende', colonias: ['Centro', 'San Antonio', 'La Aurora'] },
+    '36100': { estado: 'Guanajuato', municipio: 'Silao', colonias: ['Centro', 'La Joya', 'Los Ángeles'] }
+  },
 
   /**
    * Catálogo base de respaldo (32 estados con municipios/alcaldías y colonias representativas)
@@ -69,9 +86,51 @@ const Domicilio = {
       'Huixquilucan': { cp: '52760', colonias: ['Interlomas', 'Tecamachalco', 'La Herradura'] }
     },
     'Guanajuato': {
-      'León': { cp: '37000', colonias: ['Centro', 'Jardines del Moral', 'Panorama'] },
-      'Guanajuato': { cp: '36000', colonias: ['Centro', 'Marfil', 'Pastita'] },
-      'Irapuato': { cp: '36500', colonias: ['Centro', 'Las Reynas', 'Moderna'] }
+      'Abasolo': { cp: '36970', colonias: ['Centro', 'Las Flores', 'San José'] },
+      'Acámbaro': { cp: '38600', colonias: ['Centro', 'San Isidro', 'Los Laureles'] },
+      'Apaseo el Alto': { cp: '38500', colonias: ['Centro', 'San José', 'El Lindero'] },
+      'Apaseo el Grande': { cp: '38160', colonias: ['Centro', 'San Juan', 'La Purísima'] },
+      'Atarjea': { cp: '37950', colonias: ['Centro', 'Mangas Cuatas'] },
+      'Celaya': { cp: '38000', colonias: ['Centro', 'Alameda', 'Campestre', 'San Antonio'] },
+      'Comonfort': { cp: '38200', colonias: ['Centro', 'La Mezquitada', 'San Pablo', 'Los Remedios'] },
+      'Coroneo': { cp: '38550', colonias: ['Centro', 'La Cruz'] },
+      'Cortazar': { cp: '38300', colonias: ['Centro', 'Loma Bonita', 'San Isidro'] },
+      'Cuerámaro': { cp: '36960', colonias: ['Centro', 'El Lindero'] },
+      'Doctor Mora': { cp: '37960', colonias: ['Centro', 'La Noria'] },
+      'Dolores Hidalgo Cuna de la Independencia Nacional': { cp: '37800', colonias: ['Centro', 'Los Reyes', 'San Antonio', 'El Llanito'] },
+      'Guanajuato': { cp: '36000', colonias: ['Centro', 'Marfil', 'Pastita', 'Presa de la Olla'] },
+      'Huanímaro': { cp: '36950', colonias: ['Centro', 'San José'] },
+      'Irapuato': { cp: '36500', colonias: ['Centro', 'Las Reynas', 'Moderna', 'Villas de Irapuato'] },
+      'Jaral del Progreso': { cp: '38470', colonias: ['Centro', 'San José'] },
+      'Jerécuaro': { cp: '38540', colonias: ['Centro', 'Purísima'] },
+      'León': { cp: '37000', colonias: ['Centro', 'Jardines del Moral', 'Panorama', 'San Jerónimo'] },
+      'Moroleón': { cp: '38800', colonias: ['Centro', 'La Soledad'] },
+      'Ocampo': { cp: '37630', colonias: ['Centro', 'San Isidro'] },
+      'Pénjamo': { cp: '36900', colonias: ['Centro', 'El Pocito', 'San Miguel'] },
+      'Pueblo Nuevo': { cp: '36860', colonias: ['Centro', 'Guadalupe'] },
+      'Purísima del Rincón': { cp: '36400', colonias: ['Centro', 'El Carmen'] },
+      'Romita': { cp: '36200', colonias: ['Centro', 'San José'] },
+      'Salamanca': { cp: '36700', colonias: ['Centro', 'Bellavista', 'San Pedro'] },
+      'Salvatierra': { cp: '38900', colonias: ['Centro', 'San Juan'] },
+      'San Diego de la Unión': { cp: '37850', colonias: ['Centro', 'Guadalupe'] },
+      'San Felipe': { cp: '37600', colonias: ['Centro', 'San José'] },
+      'San Francisco del Rincón': { cp: '36300', colonias: ['Centro', 'Purísima', 'Cuauhtémoc'] },
+      'San José Iturbide': { cp: '37980', colonias: ['Centro', 'La Venta'] },
+      'San Luis de la Paz': { cp: '37900', colonias: ['Centro', 'La Misión'] },
+      'San Miguel de Allende': { cp: '37700', colonias: ['Centro', 'San Antonio', 'La Aurora'] },
+      'Santa Catarina': { cp: '37940', colonias: ['Centro'] },
+      'Santa Cruz de Juventino Rosas': { cp: '38240', colonias: ['Centro', 'San Antonio'] },
+      'Santiago Maravatío': { cp: '38980', colonias: ['Centro'] },
+      'Silao': { cp: '36100', colonias: ['Centro', 'La Joya', 'Los Ángeles'] },
+      'Tarandacuao': { cp: '38740', colonias: ['Centro'] },
+      'Tarimoro': { cp: '38700', colonias: ['Centro', 'La Noria'] },
+      'Tierra Blanca': { cp: '37970', colonias: ['Centro'] },
+      'Uriangato': { cp: '38980', colonias: ['Centro', 'Loma Bonita'] },
+      'Valle de Santiago': { cp: '38400', colonias: ['Centro', 'Miravalle'] },
+      'Victoria': { cp: '37920', colonias: ['Centro'] },
+      'Villagrán': { cp: '38260', colonias: ['Centro', 'Primero de Mayo'] },
+      'Xichú': { cp: '37930', colonias: ['Centro'] },
+      'Yuriria': { cp: '38940', colonias: ['Centro', 'San Pablo'] }
     },
     'Guerrero': {
       'Acapulco de Juárez': { cp: '39300', colonias: ['Centro', 'Costa Azul', 'Magallanes'] },
@@ -165,6 +224,9 @@ const Domicilio = {
     const munSelect = document.getElementById('register-municipio-select');
     const colSelect = document.getElementById('register-colonia-select');
 
+    if (this._initialized) return;
+    this._initialized = true;
+
     if (cpInput) {
       cpInput.addEventListener('input', (e) => {
         const clean = e.target.value.replace(/[^0-9]/g, '').slice(0, 5);
@@ -181,6 +243,10 @@ const Domicilio = {
     if (colSelect) {
       colSelect.addEventListener('change', () => this.onColoniaChange());
     }
+
+    if (estadoSelect && !estadoSelect.value) {
+      this.reset();
+    }
   },
 
   reset() {
@@ -194,10 +260,12 @@ const Domicilio = {
     if (munSelect) {
       munSelect.innerHTML = `<option value="">Selecciona un estado primero</option><option value="${this.MANUAL_VALUE}">Otra / Ingresar manualmente</option>`;
       munSelect.value = '';
+      munSelect.disabled = true;
     }
     if (colSelect) {
       colSelect.innerHTML = `<option value="">Selecciona un municipio primero</option><option value="${this.MANUAL_VALUE}">Otra / Ingresar manualmente</option>`;
       colSelect.value = '';
+      colSelect.disabled = true;
     }
     if (munInput) {
       munInput.value = '';
@@ -261,14 +329,22 @@ const Domicilio = {
 
     if (resultado && resultado.estado) {
       this.aplicarResultadoPostal(resultado);
-      this.setCpStatus(`✓ C.P. ${cp} localizado: ${resultado.municipio || ''}, ${resultado.estado}`, 'ok');
+      const resumen = resultado.municipio
+        ? `${resultado.municipio}, ${resultado.estado}`
+        : `${resultado.estado} (selecciona o escribe tu municipio)`;
+      this.setCpStatus(`✓ C.P. ${cp} localizado: ${resumen}`, 'ok');
     } else {
       this.setCpStatus('C.P. no encontrado en línea. Selecciona Estado/Municipio o usa "Otra / Ingresar manualmente".', 'warn');
     }
   },
 
   async buscarPorCodigoPostal(cp) {
-    // 1. Buscar primero en catálogo local (instantáneo y sin red)
+    // 1. Mapeo directo de CPs verificados
+    if (this.CP_DIRECTO[cp]) {
+      return { ...this.CP_DIRECTO[cp] };
+    }
+
+    // 2. Buscar en catálogo local por coincidencia de CP
     for (const [estado, municipios] of Object.entries(this.CATALOGO)) {
       for (const [municipio, info] of Object.entries(municipios)) {
         if (info.cp === cp) {
@@ -277,7 +353,7 @@ const Domicilio = {
       }
     }
 
-    // 2. Consultar API pública SEPOMEX (timeout corto 3.5s)
+    // 3. Consultar API pública SEPOMEX (timeout corto 3.5s)
     try {
       const controller = new AbortController();
       const t = setTimeout(() => controller.abort(), 3500);
@@ -290,7 +366,7 @@ const Domicilio = {
         const items = Array.isArray(data?.zip_codes) ? data.zip_codes : [];
         if (items.length > 0) {
           const estado = this.normalizarEstado(items[0].d_estado);
-          const municipio = items[0].d_mnpio || '';
+          const municipio = (items[0].d_mnpio || '').trim();
           const colonias = [...new Set(items.map(i => i.d_asenta).filter(Boolean))];
           if (estado) {
             return { estado, municipio, colonias };
@@ -301,7 +377,7 @@ const Domicilio = {
       // Fallback silencioso a siguiente proveedor
     }
 
-    // 3. Fallback secundario: Zippopotam.us (timeout 3.5s)
+    // 4. Fallback secundario: Zippopotam.us (no asigna otro municipio si no viene en la respuesta)
     try {
       const controller = new AbortController();
       const t = setTimeout(() => controller.abort(), 3500);
@@ -329,17 +405,44 @@ const Domicilio = {
 
   aplicarResultadoPostal({ estado, municipio, colonias }) {
     const estadoSelect = document.getElementById('register-estado');
-    if (estadoSelect && estado) {
-      estadoSelect.value = estado;
-      this.poblarMunicipios(estado, municipio);
-      this.poblarColonias(colonias && colonias.length > 0 ? colonias : [], true);
+    if (!estadoSelect || !estado) return;
+
+    estadoSelect.value = estado;
+
+    // Solo usar municipio si viene explícito; nunca adivinar otro municipio
+    const munTarget = (municipio || '').trim();
+    this.poblarMunicipios(estado, munTarget);
+
+    let cols = Array.isArray(colonias) && colonias.length > 0 ? colonias : [];
+    if (cols.length === 0 && munTarget && this.CATALOGO[estado]?.[munTarget]) {
+      cols = this.CATALOGO[estado][munTarget].colonias || [];
     }
+
+    this.poblarColonias(cols, cols.length > 0);
   },
 
   onEstadoChange() {
     const estado = document.getElementById('register-estado')?.value || '';
+    if (!estado) {
+      this.reset();
+      return;
+    }
     this.poblarMunicipios(estado, '');
-    this.poblarColonias([], false);
+    this.reiniciarColonia();
+  },
+
+  reiniciarColonia() {
+    const colSelect = document.getElementById('register-colonia-select');
+    const colInput = document.getElementById('register-colonia');
+    if (colSelect) {
+      colSelect.innerHTML = `<option value="">Selecciona un municipio primero</option><option value="${this.MANUAL_VALUE}">Otra / Ingresar manualmente</option>`;
+      colSelect.value = '';
+      colSelect.disabled = true;
+    }
+    if (colInput) {
+      colInput.value = '';
+      colInput.style.display = 'none';
+    }
   },
 
   poblarMunicipios(estado, municipioPreseleccionado) {
@@ -347,10 +450,21 @@ const Domicilio = {
     const munInput = document.getElementById('register-municipio');
     if (!munSelect) return;
 
+    if (!estado) {
+      munSelect.innerHTML = `<option value="">Selecciona un estado primero</option><option value="${this.MANUAL_VALUE}">Otra / Ingresar manualmente</option>`;
+      munSelect.value = '';
+      munSelect.disabled = true;
+      if (munInput) {
+        munInput.value = '';
+        munInput.style.display = 'none';
+      }
+      return;
+    }
+
     const municipiosObj = this.CATALOGO[estado] || {};
     const lista = Object.keys(municipiosObj);
 
-    if (municipioPreseleccionado && !lista.includes(municipioPreseleccionado)) {
+    if (municipioPreseleccionado && !lista.includes(municipioPreseleccionado) && municipioPreseleccionado !== this.MANUAL_VALUE) {
       lista.unshift(municipioPreseleccionado);
     }
 
@@ -367,11 +481,13 @@ const Domicilio = {
     manualOpt.textContent = 'Otra / Ingresar manualmente';
     munSelect.appendChild(manualOpt);
 
+    munSelect.disabled = false;
+
     if (municipioPreseleccionado) {
       munSelect.value = municipioPreseleccionado;
       if (munInput) {
-        munInput.value = municipioPreseleccionado;
-        munInput.style.display = 'none';
+        munInput.value = (municipioPreseleccionado === this.MANUAL_VALUE) ? '' : municipioPreseleccionado;
+        munInput.style.display = (municipioPreseleccionado === this.MANUAL_VALUE) ? 'block' : 'none';
       }
     } else {
       munSelect.value = '';
@@ -390,13 +506,22 @@ const Domicilio = {
     if (!munSelect) return;
 
     const val = munSelect.value;
+    if (!val) {
+      if (munInput) {
+        munInput.value = '';
+        munInput.style.display = 'none';
+      }
+      this.reiniciarColonia();
+      return;
+    }
+
     if (val === this.MANUAL_VALUE) {
       if (munInput) {
         munInput.value = '';
         munInput.style.display = 'block';
         munInput.focus();
       }
-      this.poblarColonias([], false);
+      this.poblarColonias([], false, true);
       return;
     }
 
@@ -407,23 +532,25 @@ const Domicilio = {
 
     const info = this.CATALOGO[estado]?.[val];
     if (info) {
-      this.poblarColonias(info.colonias, true);
+      this.poblarColonias(info.colonias, false);
       if (cpInput && !cpInput.value.trim() && info.cp) {
         cpInput.value = info.cp;
         this._ultimoCpConsultado = info.cp;
         this.setCpStatus(`C.P. sugerido (${info.cp}) para ${val}`, 'info');
       }
     } else {
-      this.poblarColonias([], false);
+      this.poblarColonias([], false, true);
     }
   },
 
-  poblarColonias(colonias, autoSelectFirst) {
+  poblarColonias(colonias, autoSelectFirst, permitirManualDirecto) {
     const colSelect = document.getElementById('register-colonia-select');
     const colInput = document.getElementById('register-colonia');
     if (!colSelect) return;
 
+    colSelect.disabled = false;
     colSelect.innerHTML = `<option value="">Selecciona colonia</option>`;
+
     (colonias || []).forEach(c => {
       const opt = document.createElement('option');
       opt.value = c;
@@ -435,6 +562,15 @@ const Domicilio = {
     manualOpt.value = this.MANUAL_VALUE;
     manualOpt.textContent = 'Otra / Ingresar manualmente';
     colSelect.appendChild(manualOpt);
+
+    if (permitirManualDirecto && (!colonias || colonias.length === 0)) {
+      colSelect.value = this.MANUAL_VALUE;
+      if (colInput) {
+        colInput.value = '';
+        colInput.style.display = 'block';
+      }
+      return;
+    }
 
     if (autoSelectFirst && colonias && colonias.length > 0) {
       colSelect.value = colonias[0];
@@ -469,7 +605,8 @@ const Domicilio = {
   },
 
   getMunicipio() {
-    const sel = document.getElementById('register-municipio-select')?.value || '';
+    const munSelect = document.getElementById('register-municipio-select');
+    const sel = munSelect?.value || '';
     if (sel === this.MANUAL_VALUE || !sel) {
       return (document.getElementById('register-municipio')?.value || '').trim();
     }
@@ -477,10 +614,23 @@ const Domicilio = {
   },
 
   getColonia() {
-    const sel = document.getElementById('register-colonia-select')?.value || '';
+    const colSelect = document.getElementById('register-colonia-select');
+    const sel = colSelect?.value || '';
     if (sel === this.MANUAL_VALUE || !sel) {
       return (document.getElementById('register-colonia')?.value || '').trim();
     }
     return sel.trim();
   }
 };
+
+if (typeof window !== 'undefined') {
+  window.Domicilio = Domicilio;
+}
+
+if (typeof document !== 'undefined') {
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => Domicilio.init());
+  } else {
+    Domicilio.init();
+  }
+}

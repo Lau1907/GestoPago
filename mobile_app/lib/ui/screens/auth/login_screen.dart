@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../../../config/app_config.dart';
 import '../../../config/app_theme.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/config_provider.dart';
@@ -84,79 +83,6 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
-  void _mostrarDialogoConfiguracionUrl() {
-    final configProvider = context.read<ConfigProvider>();
-    final urlController = TextEditingController(text: configProvider.currentBaseUrl);
-
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Configurar Backend URL'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text(
-                'Seleccione o ingrese la URL base de su backend Spring Boot:',
-                style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
-              ),
-              const SizedBox(height: 14),
-              TextField(
-                controller: urlController,
-                style: const TextStyle(color: AppTheme.textPrimary),
-                decoration: const InputDecoration(
-                  labelText: 'URL Base',
-                  hintText: 'http://127.0.0.1:8080',
-                ),
-              ),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  OutlinedButton(
-                    onPressed: () { urlController.text = AppConfig.defaultLoopbackUrl; },
-                    child: const Text('127.0.0.1:8080', style: TextStyle(fontSize: 11)),
-                  ),
-                  OutlinedButton(
-                    onPressed: () { urlController.text = AppConfig.defaultAndroidEmulatorUrl; },
-                    child: const Text('10.0.2.2 (Android)', style: TextStyle(fontSize: 11)),
-                  ),
-                  OutlinedButton(
-                    onPressed: () { urlController.text = AppConfig.defaultLocalhostUrl; },
-                    child: const Text('localhost:8080', style: TextStyle(fontSize: 11)),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'Para dispositivo físico: use la IP de su red local (ej. http://192.168.1.X:8080).',
-                style: TextStyle(fontSize: 10, color: AppTheme.textMuted, fontStyle: FontStyle.italic),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancelar'),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              configProvider.updateBaseUrl(urlController.text.trim());
-              Navigator.pop(ctx);
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text('URL actualizada a: ${urlController.text.trim()}')),
-              );
-            },
-            child: const Text('Guardar'),
-          ),
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final authProvider = context.watch<AuthProvider>();
@@ -184,13 +110,6 @@ class _LoginScreenState extends State<LoginScreen> {
             const Text('Banca Digital'),
           ],
         ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.settings_outlined),
-            tooltip: 'Configurar URL Backend',
-            onPressed: _mostrarDialogoConfiguracionUrl,
-          ),
-        ],
       ),
       body: SafeArea(
         child: Center(
@@ -202,7 +121,6 @@ class _LoginScreenState extends State<LoginScreen> {
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  // ── Ícono de seguridad ──────────────────────────────────────
                   Center(
                     child: Container(
                       width: 76,
@@ -229,8 +147,6 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ),
                   const SizedBox(height: 20),
-
-                  // ── Título ─────────────────────────────────────────────────
                   const Text(
                     'Iniciar Sesión',
                     textAlign: TextAlign.center,
@@ -247,8 +163,6 @@ class _LoginScreenState extends State<LoginScreen> {
                     style: TextStyle(fontSize: 13, color: AppTheme.textSecondary),
                   ),
                   const SizedBox(height: 14),
-
-                  // ── Badge dispositivo ──────────────────────────────────────
                   Center(
                     child: Container(
                       constraints: const BoxConstraints(maxWidth: 320),
@@ -274,8 +188,6 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ),
                   const SizedBox(height: 28),
-
-                  // ── Inputs ─────────────────────────────────────────────────
                   CustomTextField(
                     controller: _correoController,
                     label: 'Correo Electrónico',
@@ -293,7 +205,6 @@ class _LoginScreenState extends State<LoginScreen> {
                     },
                   ),
                   const SizedBox(height: 14),
-
                   CustomTextField(
                     controller: _passwordController,
                     label: 'Contraseña',
@@ -315,8 +226,6 @@ class _LoginScreenState extends State<LoginScreen> {
                     },
                   ),
                   const SizedBox(height: 24),
-
-                  // ── Botón principal ────────────────────────────────────────
                   CustomButton(
                     text: 'Ingresar a la Plataforma →',
                     icon: Icons.login_rounded,
@@ -324,8 +233,6 @@ class _LoginScreenState extends State<LoginScreen> {
                     onPressed: _onSubmit,
                   ),
                   const SizedBox(height: 12),
-
-                  // ── Botón secundario ───────────────────────────────────────
                   OutlinedButton(
                     onPressed: () {
                       Navigator.push(
@@ -338,8 +245,6 @@ class _LoginScreenState extends State<LoginScreen> {
                     child: const Text('Crear Cuenta / Registrar Cliente'),
                   ),
                   const SizedBox(height: 20),
-
-                  // ── Nota de seguridad ──────────────────────────────────────
                   const Text(
                     '* Control de Sesión Única activo: Si inicia sesión desde otro dispositivo, esta sesión será invalidada automáticamente por seguridad.',
                     textAlign: TextAlign.center,

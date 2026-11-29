@@ -34,7 +34,6 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
         children: [
           // ── AppBar superior oscuro con info bancaria ──────────────────────
           Container(
-            color: AppTheme.headerBg,
             padding: EdgeInsets.only(
               top: MediaQuery.of(context).padding.top + 8,
               left: 16,
@@ -42,6 +41,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
               bottom: 12,
             ),
             decoration: const BoxDecoration(
+              color: AppTheme.headerBg,
               border: Border(
                 bottom: BorderSide(color: AppTheme.borderColor, width: 1),
               ),

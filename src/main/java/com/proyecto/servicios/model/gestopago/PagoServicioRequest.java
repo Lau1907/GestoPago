@@ -44,7 +44,7 @@ public class PagoServicioRequest {
     private BigDecimal monto;
 
     @NotBlank(message = "La referencia del servicio es obligatoria")
-    @Size(min = 3, max = 50, message = "La referencia debe contener entre 3 y 50 caracteres")
+    @Size(min = 10, max = 50, message = "La referencia debe contener entre 10 y 50 caracteres")
     @Schema(description = "Número de teléfono, cuenta, contrato o código de barras del servicio a pagar", example = "9981234567", requiredMode = Schema.RequiredMode.REQUIRED)
     private String referencia;
 
@@ -56,4 +56,9 @@ public class PagoServicioRequest {
     @Size(min = 8, max = 64, message = "La clave de idempotencia debe contener entre 8 y 64 caracteres")
     @Schema(description = "UUID o identificador único de transacción generado por el cliente para evitar pagos duplicados", example = "TX-20261027-0001-ABCD", requiredMode = Schema.RequiredMode.REQUIRED)
     private String idempotencyKey;
+
+    @NotBlank(message = "El PIN de seguridad es obligatorio")
+    @Pattern(regexp = "^\\d{4}$", message = "El PIN debe contener exactamente 4 dígitos numéricos")
+    @Schema(description = "PIN de seguridad de 4 dígitos del usuario", example = "1234", requiredMode = Schema.RequiredMode.REQUIRED)
+    private String pin;
 }

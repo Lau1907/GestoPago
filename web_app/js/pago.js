@@ -1,9 +1,10 @@
 /**
- * Módulo de Pagos, Compras e Idempotencia
+ * Módulo de Pagos, Compras en 2 Pasos (Datos + PIN 4 dígitos) e Idempotencia
  */
 const Pago = {
   productoActual: null,
   idempotencyKeyActual: null,
+  datosValidadosPaso1: null,
 
   abrirModalCompra(idProducto) {
     const prod = AppState.productos.find(p => p.idProducto === idProducto);
@@ -11,16 +12,16 @@ const Pago = {
 
     this.productoActual = prod;
     this.idempotencyKeyActual = AppState.generateIdempotencyKey();
+    this.datosValidadosPaso1 = null;
 
-    // Rellenar datos en el modal
     document.getElementById('modal-prod-nombre').textContent = prod.producto;
     document.getElementById('modal-prod-servicio').textContent = prod.servicio;
 
     const cuenta = AppState.cuentaSeleccionada;
-    document.getElementById('modal-cuenta-numero').textContent = cuenta 
+    document.getElementById('modal-cuenta-numero').textContent = cuenta
       ? `•••• •••• ${cuenta.numeroCuenta.slice(-4)}`
       : 'Sin cuenta asignada';
-    document.getElementById('modal-cuenta-saldo').textContent = cuenta 
+    document.getElementById('modal-cuenta-saldo').textContent = cuenta
       ? `$${cuenta.saldo.toFixed(2)} MXN`
       : '$0.00 MXN';
 
@@ -31,7 +32,6 @@ const Pago = {
     montoInput.value = tienePrecioFijo ? precioFijo.toFixed(2) : '';
     montoInput.disabled = tienePrecioFijo;
 
-    // Dígito verificador
     const dvContainer = document.getElementById('modal-dv-container');
     const dvInput = document.getElementById('modal-input-dv');
     if (prod.hasDigitoVerificador) {
@@ -42,39 +42,72 @@ const Pago = {
       dvInput.value = '';
     }
 
-    // Limpiar referencia y estados anteriores
     document.getElementById('modal-input-referencia').value = '';
+    const pinInput = document.getElementById('modal-input-pin');
+    if (pinInput) pinInput.value = '';
+
     document.getElementById('modal-idempotency-key').textContent = `Clave Idempotencia: ${this.idempotencyKeyActual}`;
 
     this.ocultarBannersEstado();
-
-    const submitBtn = document.getElementById('btn-autorizar-debito');
-    submitBtn.disabled = false;
-    submitBtn.innerHTML = 'Autorizar Débito Seguro';
+    this.irAPasoPago(1);
 
     document.getElementById('modal-compra').classList.add('active');
   },
 
-  cerrarModal() {
-    const modal = document.getElementById('modal-compra');
-    if (modal) modal.classList.remove('active');
+  irAPasoPago(paso) {
+    const step1 = document.getElementById('pago-step-1');
+    const step2 = document.getElementById('pago-step-2');
+    const btnStep1 = document.getElementById('btn-continuar-pin');
+    const btnBack = document.getElementById('btn-volver-datos');
+    const btnConfirm = document.getElementById('btn-autorizar-debito');
+
+    this.ocultarBannersEstado();
+
+    if (paso === 1) {
+      if (step1) step1.style.display = 'block';
+      if (step2) step2.style.display = 'none';
+      if (btnStep1) {
+        btnStep1.style.display = 'inline-flex';
+        btnStep1.disabled = false;
+      }
+      if (btnBack) btnBack.style.display = 'none';
+      if (btnConfirm) {
+        btnConfirm.style.display = 'none';
+        btnConfirm.disabled = false;
+        btnConfirm.innerHTML = 'Confirmar y Pagar';
+      }
+    } else {
+      if (step1) step1.style.display = 'none';
+      if (step2) step2.style.display = 'block';
+      if (btnStep1) btnStep1.style.display = 'none';
+      if (btnBack) btnBack.style.display = 'inline-flex';
+      if (btnConfirm) {
+        btnConfirm.style.display = 'inline-flex';
+        btnConfirm.disabled = false;
+        btnConfirm.innerHTML = 'Confirmar y Pagar';
+      }
+
+      const montoResumen = document.getElementById('pin-resumen-monto');
+      const refResumen = document.getElementById('pin-resumen-ref');
+      if (montoResumen && this.datosValidadosPaso1) {
+        montoResumen.textContent = `$${this.datosValidadosPaso1.monto.toFixed(2)} MXN`;
+      }
+      if (refResumen && this.datosValidadosPaso1) {
+        refResumen.textContent = this.datosValidadosPaso1.referencia;
+      }
+
+      const pinInput = document.getElementById('modal-input-pin');
+      if (pinInput) {
+        pinInput.value = '';
+        setTimeout(() => pinInput.focus(), 50);
+      }
+    }
   },
 
-  ocultarBannersEstado() {
-    document.getElementById('banner-processing').style.display = 'none';
-    document.getElementById('banner-rejected').style.display = 'none';
-    document.getElementById('banner-pending').style.display = 'none';
-    document.getElementById('banner-network-error').style.display = 'none';
-  },
-
-  /**
-   * Ejecución real de la compra enviando al endpoint POST /pagos/servicio
-   */
-  async ejecutarPago() {
+  continuarAPasoPin() {
     const referencia = document.getElementById('modal-input-referencia').value.trim();
     const montoStr = document.getElementById('modal-input-monto').value.trim();
     const dv = document.getElementById('modal-input-dv').value.trim();
-    const submitBtn = document.getElementById('btn-autorizar-debito');
 
     this.ocultarBannersEstado();
 
@@ -105,18 +138,88 @@ const Pago = {
       return;
     }
 
-    // Estado: Procesando
+    this.datosValidadosPaso1 = {
+      referencia,
+      monto,
+      dv: dv || undefined
+    };
+
+    this.irAPasoPago(2);
+  },
+
+  cerrarModal() {
+    const modal = document.getElementById('modal-compra');
+    if (modal) modal.classList.remove('active');
+  },
+
+  ocultarBannersEstado() {
+    document.getElementById('banner-processing').style.display = 'none';
+    document.getElementById('banner-rejected').style.display = 'none';
+    document.getElementById('banner-pending').style.display = 'none';
+    document.getElementById('banner-network-error').style.display = 'none';
+  },
+
+  registrarMovimientoEnEstado(compra) {
+    if (!compra || typeof AppState === 'undefined') return;
+    if (typeof AppState.guardarCompraExitosa === 'function') {
+      AppState.guardarCompraExitosa(compra);
+    } else if (Array.isArray(AppState.historialExitoso)) {
+      const idx = AppState.historialExitoso.findIndex(
+        item => item.idempotencyKey && item.idempotencyKey === compra.idempotencyKey
+      );
+      if (idx >= 0) {
+        AppState.historialExitoso[idx] = compra;
+      } else {
+        AppState.historialExitoso.unshift(compra);
+      }
+    }
+    if (typeof Historial !== 'undefined' && typeof Historial.render === 'function') {
+      Historial.render();
+    }
+  },
+
+  /**
+   * Ejecución real de la compra tras validar PIN de 4 dígitos -> POST /pagos/servicio
+   */
+  async ejecutarPago() {
+    if (!this.datosValidadosPaso1) {
+      this.continuarAPasoPin();
+      if (!this.datosValidadosPaso1) return;
+    }
+
+    const pinInput = document.getElementById('modal-input-pin');
+    const pin = (pinInput ? pinInput.value : '').trim();
+
+    this.ocultarBannersEstado();
+
+    if (!/^\d{4}$/.test(pin)) {
+      this.mostrarBannerRechazo('Ingresa tu PIN de seguridad de 4 dígitos numéricos para autorizar.');
+      if (pinInput) pinInput.focus();
+      return;
+    }
+
+    const cuenta = AppState.cuentaSeleccionada;
+    if (!cuenta) {
+      this.mostrarBannerRechazo('No hay una cuenta bancaria activa seleccionada.');
+      return;
+    }
+
+    const submitBtn = document.getElementById('btn-autorizar-debito');
+    const backBtn = document.getElementById('btn-volver-datos');
+
     document.getElementById('banner-processing').style.display = 'flex';
     submitBtn.disabled = true;
+    if (backBtn) backBtn.disabled = true;
     submitBtn.innerHTML = 'Procesando con GestoPago...';
 
     const payload = {
       clienteId: AppState.clienteId || 1,
       numeroCuenta: cuenta.numeroCuenta,
       idProducto: this.productoActual.idProducto,
-      monto: monto,
-      referencia: referencia,
-      digitoVerificador: dv || undefined,
+      monto: this.datosValidadosPaso1.monto,
+      referencia: this.datosValidadosPaso1.referencia,
+      digitoVerificador: this.datosValidadosPaso1.dv,
+      pin: pin,
       idempotencyKey: this.idempotencyKeyActual
     };
 
@@ -126,30 +229,23 @@ const Pago = {
 
       this.ocultarBannersEstado();
       submitBtn.disabled = false;
-      submitBtn.innerHTML = 'Autorizar Débito Seguro';
+      if (backBtn) backBtn.disabled = false;
+      submitBtn.innerHTML = 'Confirmar y Pagar';
 
-      // 1. ESTADO COMPRA EXITOSA
       if (response && (response.estado === 'EXITOSA' || response.estado === 'APROBADA')) {
-        // Actualizar saldo local
         if (response.saldoNuevo !== undefined && response.saldoNuevo !== null) {
           cuenta.saldo = parseFloat(response.saldoNuevo);
           App.actualizarHeaderCuenta();
         }
 
-        // Guardar en historial exclusivo de exitosas
-        AppState.guardarCompraExitosa(response);
-        Historial.render();
-
-        // Cerrar modal de compra y mostrar ticket
+        this.registrarMovimientoEnEstado(response);
         this.cerrarModal();
         this.mostrarTicketComprobante(response);
-      } 
-      // 2. ESTADO COMPRA PENDIENTE (en revisión por timeout del proveedor externo)
-      else if (response && (response.estado === 'TIMEOUT_REVISION' || response.estado === 'INICIADA')) {
+      } else if (response && (response.estado === 'TIMEOUT_REVISION' || response.estado === 'INICIADA')) {
+        this.registrarMovimientoEnEstado(response);
         this.mostrarBannerPendiente(response.mensajeGestoPago || 'La transacción se encuentra en estado de verificación con el proveedor.');
-      } 
-      // 3. ESTADO COMPRA RECHAZADA (GestoPago devolvió código distinto de 01)
-      else if (response && response.estado === 'FALLIDA') {
+      } else if (response && response.estado === 'FALLIDA') {
+        this.registrarMovimientoEnEstado(response);
         this.cerrarModal();
         this.mostrarTicketComprobante(response);
       } else {
@@ -158,24 +254,33 @@ const Pago = {
     } catch (err) {
       this.ocultarBannersEstado();
       submitBtn.disabled = false;
-      submitBtn.innerHTML = 'Reintentar Compra';
+      if (backBtn) backBtn.disabled = false;
+      submitBtn.innerHTML = 'Reintentar Pago';
 
       if (err.isPending || err.status === 504) {
-        // 2. COMPRA PENDIENTE (Timeout 504)
+        this.registrarMovimientoEnEstado({
+          idempotencyKey: this.idempotencyKeyActual,
+          clienteId: AppState.clienteId,
+          numeroCuenta: cuenta.numeroCuenta,
+          idProducto: this.productoActual.idProducto,
+          servicio: this.productoActual.servicio,
+          producto: this.productoActual.producto,
+          monto: this.datosValidadosPaso1.monto,
+          saldoAnterior: cuenta.saldo,
+          referencia: this.datosValidadosPaso1.referencia,
+          estado: 'TIMEOUT_REVISION',
+          mensajeGestoPago: err.message,
+          fecha: new Date().toISOString()
+        });
         this.mostrarBannerPendiente(err.message);
       } else if (err.isNetworkError) {
-        // 4. ERROR DE COMUNICACIÓN
         this.mostrarBannerErrorRed(err.message);
       } else {
-        // 3. COMPRA RECHAZADA (HTTP 400 / Regla de negocio)
         this.mostrarBannerRechazo(err.message);
       }
     }
   },
 
-  /**
-   * Reconsulta de transacción en revisión mediante POST /pagos/consultar
-   */
   async reconsultarTransaccion() {
     if (!this.idempotencyKeyActual) return;
 
@@ -197,13 +302,14 @@ const Pago = {
             App.actualizarHeaderCuenta();
           }
         }
-        AppState.guardarCompraExitosa(response);
-        Historial.render();
+        this.registrarMovimientoEnEstado(response);
         this.cerrarModal();
         this.mostrarTicketComprobante(response);
       } else if (response && (response.estado === 'TIMEOUT_REVISION' || response.estado === 'INICIADA')) {
+        this.registrarMovimientoEnEstado(response);
         this.mostrarBannerPendiente('La transacción continúa en verificación por el proveedor externo.');
       } else {
+        this.registrarMovimientoEnEstado(response);
         this.mostrarBannerRechazo(response.mensajeGestoPago || 'La transacción resultó rechazada.');
       }
     } catch (err) {
@@ -230,9 +336,6 @@ const Pago = {
     b.style.display = 'flex';
   },
 
-  /**
-   * Muestra el modal de comprobante/ticket bancario oficial (exitoso o rechazado)
-   */
   mostrarTicketComprobante(compra) {
     if (!compra) return;
     const esExitosa = compra.estado === 'EXITOSA' || compra.estado === 'APROBADA';
@@ -247,9 +350,12 @@ const Pago = {
       : (esExitosa ? '✅' : '❌');
 
     if (logoEl) {
-      if (compra.urlLogo) {
-        logoEl.innerHTML = `<img src="${compra.urlLogo}" alt="${compra.servicio || 'Servicio'}"
-          style="width:48px;height:48px;object-fit:contain;border-radius:8px;"
+      const logoSrc = (typeof Catalogo !== 'undefined' && Catalogo.resolverUrlLogo)
+        ? Catalogo.resolverUrlLogo(compra)
+        : (compra.urlLogo || '');
+      if (logoSrc) {
+        logoEl.innerHTML = `<img src="${logoSrc}" alt="${compra.servicio || 'Servicio'}"
+          style="width:48px;height:48px;object-fit:contain;border-radius:8px;background:#fff;padding:2px;"
           onerror="this.outerHTML='<span>${serviceIcon}</span>'">`;
       } else {
         logoEl.textContent = serviceIcon;

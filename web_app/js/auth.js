@@ -1,12 +1,16 @@
 /**
- * Lógica de Autenticación, 2FA y Control de Sesión Única ("WEB")
+ * Lógica de Autenticación, Registro KYC, 2FA y Control de Sesión Única ("WEB")
  */
 const Auth = {
   /**
    * Inicializa listeners y callbacks.
    */
   init() {
-    // Register form handling
+    if (typeof Domicilio !== 'undefined' && Domicilio.init) {
+      Domicilio.init();
+    }
+
+    // Formulario de registro KYC
     const registerForm = document.getElementById('register-form');
     if (registerForm) {
       registerForm.addEventListener('submit', (e) => {
@@ -14,6 +18,7 @@ const Auth = {
         this.registrarCliente();
       });
     }
+
     // Callback global cuando el ApiClient recibe 401 (sesión invalidada)
     ApiClient.onSessionInvalidated = (mensaje) => {
       this.mostrarModalSesionInvalida(mensaje);
@@ -39,6 +44,70 @@ const Auth = {
   },
 
   /**
+   * Decodifica de forma segura el payload de un JWT (sin verificar firma).
+   */
+  decodificarJwtPayload(token) {
+    try {
+      if (!token || typeof token !== 'string') return null;
+      const parts = token.split('.');
+      if (parts.length < 2) return null;
+      let base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+      while (base64.length % 4) base64 += '=';
+      const jsonStr = decodeURIComponent(
+        atob(base64)
+          .split('')
+          .map(c => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
+          .join('')
+      );
+      return JSON.parse(jsonStr);
+    } catch (_) {
+      return null;
+    }
+  },
+
+  /**
+   * Extrae un ID numérico válido de cliente desde campos directos o desde el claim `sub` del JWT.
+   */
+  extraerClienteId(data, fallback = null) {
+    if (data && typeof data === 'object') {
+      const rawId =
+        data.clienteId ??
+        data.idCliente ??
+        data.cliente_id ??
+        data.cliente?.id ??
+        data.cliente?.clienteId ??
+        data.usuario?.clienteId ??
+        data.usuario?.idCliente ??
+        null;
+
+      const parsedDirect = parseInt(rawId, 10);
+      if (!isNaN(parsedDirect) && parsedDirect > 0) {
+        return parsedDirect;
+      }
+
+      const jwtToken = data.token || data.tokenTemporal;
+      const claims = this.decodificarJwtPayload(jwtToken);
+      if (claims && claims.sub) {
+        const parsedSub = parseInt(claims.sub, 10);
+        if (!isNaN(parsedSub) && parsedSub > 0) {
+          return parsedSub;
+        }
+      }
+    }
+    return fallback;
+  },
+
+  /**
+   * Guarda el ID del cliente autenticado en AppState y localStorage.
+   */
+  guardarClienteId(clienteId) {
+    const parsed = parseInt(clienteId, 10);
+    if (isNaN(parsed) || parsed <= 0) return;
+    AppState.clienteId = parsed;
+    localStorage.setItem(AppConfig.STORAGE_KEYS.CLIENTE_ID, String(parsed));
+  },
+
+  /**
    * Login tradicional enviando dispositivo = "WEB".
    */
   async login() {
@@ -50,7 +119,6 @@ const Auth = {
     const correo = emailInput.value.trim();
     const password = passwordInput.value;
 
-    // UI preliminar
     errorBox.style.display = 'none';
     errorBox.textContent = '';
     submitBtn.disabled = true;
@@ -61,19 +129,21 @@ const Auth = {
       const payload = { correo, password, dispositivo: AppConfig.DEVICE_CHANNEL };
       const response = await ApiClient.post(endpoints.login, payload, { skipAuth: true });
 
-      // Guardar email para posteriores llamadas
       AppState.userEmail = correo;
       localStorage.setItem(AppConfig.STORAGE_KEYS.USER_EMAIL, correo);
 
+      const cliId = this.extraerClienteId(response, null);
+      if (cliId) {
+        this.guardarClienteId(cliId);
+      }
+
       if (response.requiere2FA) {
-        // 2FA requerida
         AppState.preAuthToken = response.tokenTemporal || response.token;
         if (AppState.preAuthToken) {
           localStorage.setItem(AppConfig.STORAGE_KEYS.TEMP_TOKEN, AppState.preAuthToken);
         }
         this.mostrarPantalla2FA(correo);
       } else if (response.token) {
-        // Login sin 2FA
         AppState.setAuthToken(response.token);
         await this.onAutenticacionExitosa();
       } else {
@@ -84,7 +154,7 @@ const Auth = {
       errorBox.style.display = 'block';
     } finally {
       submitBtn.disabled = false;
-      submitBtn.innerHTML = '<span>Ingresar a la Plataforma</span> ➔';
+      submitBtn.innerHTML = '<span>Iniciar sesión</span>';
     }
   },
 
@@ -95,6 +165,9 @@ const Auth = {
     document.getElementById('auth-login-view').style.display = 'none';
     document.getElementById('auth-2fa-view').style.display = 'none';
     document.getElementById('auth-register-view').style.display = 'flex';
+    if (typeof Domicilio !== 'undefined' && Domicilio.reset) {
+      Domicilio.reset();
+    }
     this.irAPasoRegistro(1);
     this.actualizarRequisitosPassword(document.getElementById('register-password')?.value || '');
     const errorBox = document.getElementById('register-error');
@@ -227,8 +300,12 @@ const Auth = {
     if (paso === 3) {
       const cp = getVal('register-codigoPostal');
       const estado = getVal('register-estado');
-      const municipio = getVal('register-municipio');
-      const colonia = getVal('register-colonia');
+      const municipio = (typeof Domicilio !== 'undefined' && Domicilio.getMunicipio)
+        ? Domicilio.getMunicipio()
+        : getVal('register-municipio');
+      const colonia = (typeof Domicilio !== 'undefined' && Domicilio.getColonia)
+        ? Domicilio.getColonia()
+        : getVal('register-colonia');
       const calle = getVal('register-calle');
       const numExt = getVal('register-numeroExterior');
       const password = document.getElementById('register-password')?.value || '';
@@ -333,8 +410,12 @@ const Auth = {
         calle: getVal('register-calle'),
         numeroExterior: getVal('register-numeroExterior'),
         numeroInterior: getOptionalVal('register-numeroInterior'),
-        colonia: getVal('register-colonia'),
-        municipio: getVal('register-municipio'),
+        colonia: (typeof Domicilio !== 'undefined' && Domicilio.getColonia)
+          ? Domicilio.getColonia()
+          : getVal('register-colonia'),
+        municipio: (typeof Domicilio !== 'undefined' && Domicilio.getMunicipio)
+          ? Domicilio.getMunicipio()
+          : getVal('register-municipio'),
         estado: getVal('register-estado'),
         pais: 'México',
         codigoPostal: getVal('register-codigoPostal')
@@ -357,8 +438,9 @@ const Auth = {
       if (form) form.reset();
       this.actualizarRequisitosPassword('');
       this.irAPasoRegistro(1);
-      alert('¡Solicitud de apertura bancaria exitosa! Ya puedes iniciar sesión con tu correo y contraseña.');
-      this.mostrarPantallaLogin();
+      this.mostrarModalRegistroExitoso(
+        '¡Solicitud de apertura bancaria exitosa! Ya puedes iniciar sesión con tu correo y contraseña.'
+      );
     } catch (err) {
       const detalles = err.data?.errores
         ? Object.values(err.data.errores).join(' • ')
@@ -426,8 +508,12 @@ const Auth = {
       };
       const response = await ApiClient.post(endpoints.verify2fa, payload, { skipAuth: true });
 
+      const cliId = this.extraerClienteId(response, null);
+      if (cliId) {
+        this.guardarClienteId(cliId);
+      }
+
       if (response.token) {
-        // Guardar token antes de continuar
         AppState.setAuthToken(response.token);
         await this.onAutenticacionExitosa();
       } else {
@@ -446,18 +532,18 @@ const Auth = {
    * Acción después de un login exitoso (con o sin 2FA).
    */
   async onAutenticacionExitosa() {
-    // Ocultar todo lo relacionado a la autenticación
     document.getElementById('auth-login-view').style.display = 'none';
     const regView = document.getElementById('auth-register-view');
     if (regView) regView.style.display = 'none';
     document.getElementById('auth-2fa-view').style.display = 'none';
     const authViews = document.getElementById('auth-views');
     if (authViews) authViews.style.display = 'none';
-    // Mostrar la aplicación principal
+
+    const appHeader = document.getElementById('app-header');
+    if (appHeader) appHeader.style.display = 'flex';
     document.getElementById('app-views').style.display = 'block';
     window.scrollTo(0, 0);
 
-    // Cargar datos post‑login y activar UI
     await this.cargarDatosPostLogin();
   },
 
@@ -467,27 +553,66 @@ const Auth = {
   async cargarDatosPostLogin() {
     const endpoints = AppConfig.getEndpoints();
     try {
-      // 1️⃣ Cargar cuentas
-      const cuentas = await ApiClient.post(endpoints.cuentas, {});
-      if (Array.isArray(cuentas) && cuentas.length > 0) {
-        AppState.cuentas = cuentas.filter(c => c.estatus === 'ACTIVA' || c.estatus === 'A');
-        AppState.cuentaSeleccionada = AppState.cuentas[0] || cuentas[0];
-        localStorage.setItem(AppConfig.STORAGE_KEYS.NUMERO_CUENTA, AppState.cuentaSeleccionada.numeroCuenta);
+      // Resolver clienteId desde el token activo (ej. sub: "65") si está disponible
+      const tokenActivo = AppState.authToken || AppState.preAuthToken;
+      const claims = this.decodificarJwtPayload(tokenActivo);
+      if (claims?.correo && !AppState.userEmail) {
+        AppState.userEmail = claims.correo;
+        localStorage.setItem(AppConfig.STORAGE_KEYS.USER_EMAIL, claims.correo);
       }
 
-      // 2️⃣ Cargar información del cliente
-      const cliente = await ApiClient.post(endpoints.cliente, { id: AppState.clienteId });
+      const cliIdDesdeToken = this.extraerClienteId({ token: tokenActivo }, null);
+      if (cliIdDesdeToken) {
+        this.guardarClienteId(cliIdDesdeToken);
+      }
+
+      // 1️⃣ Cargar cuentas y filtrar las del cliente autenticado
+      const cuentas = await ApiClient.post(endpoints.cuentas, {
+        correo: AppState.userEmail,
+        clienteId: AppState.clienteId
+      });
+
+      if (Array.isArray(cuentas) && cuentas.length > 0) {
+        const activas = cuentas.filter(c => c.estatus === 'ACTIVA' || c.estatus === 'A');
+        const propiasActivas = activas.filter(
+          c => parseInt(c.clienteId, 10) === parseInt(AppState.clienteId, 10)
+        );
+        const propiasTodas = cuentas.filter(
+          c => parseInt(c.clienteId, 10) === parseInt(AppState.clienteId, 10)
+        );
+
+        const listaFinal = propiasActivas.length > 0
+          ? propiasActivas
+          : (propiasTodas.length > 0 ? propiasTodas : activas);
+
+        AppState.cuentas = listaFinal;
+        AppState.cuentaSeleccionada = listaFinal[0] || cuentas[0];
+        if (AppState.cuentaSeleccionada?.numeroCuenta) {
+          localStorage.setItem(
+            AppConfig.STORAGE_KEYS.NUMERO_CUENTA,
+            AppState.cuentaSeleccionada.numeroCuenta
+          );
+        }
+      }
+
+      // 2️⃣ Cargar información del cliente con su ID real (ej. 65)
+      const cliente = await ApiClient.post(endpoints.cliente, {
+        id: AppState.clienteId,
+        clienteId: AppState.clienteId,
+        correo: AppState.userEmail
+      });
+
       if (cliente) {
         AppState.cliente = cliente;
       }
     } catch (err) {
       console.error('Error al cargar cuentas o cliente:', err);
-      // Dejar que el manejador global del API procese 401 si ocurre
       throw err;
     }
 
-    // 3️⃣ Refrescar header y UI principal
+    // 3️⃣ Refrescar header, perfil y UI principal
     App.actualizarHeaderCuenta();
+    App.renderInfoPerfil();
     App.switchTab('catalogo');
     Catalogo.cargar();
     Historial.render();
@@ -497,20 +622,19 @@ const Auth = {
    * Cierra la sesión actual y vuelve a la pantalla de login.
    */
   logout() {
-    // Limpiar estado de sesión
     AppState.clearSession();
 
-    // Mostrar vistas de autenticación
     const authViews = document.getElementById('auth-views');
     if (authViews) authViews.style.display = 'flex';
     document.getElementById('auth-login-view').style.display = 'flex';
     const regView = document.getElementById('auth-register-view');
     if (regView) regView.style.display = 'none';
     document.getElementById('auth-2fa-view').style.display = 'none';
-    // Ocultar la aplicación
+
+    const appHeader = document.getElementById('app-header');
+    if (appHeader) appHeader.style.display = 'none';
     document.getElementById('app-views').style.display = 'none';
 
-    // Resetear formulario de login
     const passInput = document.getElementById('login-password');
     if (passInput) passInput.value = '';
     const emailInput = document.getElementById('login-email');
@@ -521,7 +645,6 @@ const Auth = {
       errorBox.textContent = '';
     }
 
-    // Actualizar header (quedará sin cuenta)
     App.actualizarHeaderCuenta();
   },
 
@@ -541,15 +664,34 @@ const Auth = {
     }
   },
 
+  mostrarModalRegistroExitoso(mensaje) {
+    const modal = document.getElementById('modal-kyc-success');
+    const msgEl = document.getElementById('kyc-success-msg');
+    if (msgEl && mensaje) {
+      msgEl.textContent = mensaje;
+    }
+    if (modal) {
+      modal.classList.add('active');
+    } else {
+      this.mostrarPantallaLogin();
+    }
+  },
+
+  cerrarModalRegistroExitoso() {
+    const modal = document.getElementById('modal-kyc-success');
+    if (modal) {
+      modal.classList.remove('active');
+    }
+    this.mostrarPantallaLogin();
+  },
+
   /**
    * Muestra modal indicando que la sesión fue invalidada (401).
    */
   mostrarModalSesionInvalida(mensaje) {
-    // Cerrar cualquier modal secundario abierto (p.ej. de pagos)
     if (typeof Pago !== 'undefined' && Pago.cerrarModal) {
       Pago.cerrarModal();
     }
-    // Limpiar sesión y UI antes de notificar al usuario
     this.logout();
 
     const modal = document.getElementById('modal-session-invalidated');

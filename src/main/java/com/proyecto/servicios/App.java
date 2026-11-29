@@ -8,12 +8,12 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.info.BuildProperties;
 import org.springframework.cloud.openfeign.EnableFeignClients;
 import org.springframework.context.ApplicationContext;
+import org.springframework.context.annotation.Bean;
 import org.springframework.scheduling.annotation.EnableScheduling;
+import org.springframework.web.client.RestTemplate;
 
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
-
-
 
 @SpringBootApplication
 @EnableScheduling
@@ -22,9 +22,13 @@ import java.time.format.DateTimeFormatter;
 
 public class App implements CommandLineRunner {
 
+    @Bean
+    public RestTemplate restTemplate() {
+        return new RestTemplate();
+    }
+
     @Autowired
     private ApplicationContext context;
-
 
     public static void main(String[] args) {
         SpringApplication.run(App.class, args);
@@ -32,18 +36,18 @@ public class App implements CommandLineRunner {
 
     @Override
     public void run(String... args) {
-        //	displayInfo(context.getBean(BuildProperties.class));
+        // displayInfo(context.getBean(BuildProperties.class));
     }
 
     private static void displayInfo(BuildProperties buildProperties) {
-        DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneId.systemDefault());
+        DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
+                .withZone(ZoneId.systemDefault());
         String out = formatter.format(buildProperties.getTime());
         log.info("Nombre artefacto: " + buildProperties.getName() + "\n"
                 + "Versión: " + buildProperties.getVersion() + "\n"
                 + "Fecha Compilación: " + out + "\n"
                 + "Artefacto: " + buildProperties.getArtifact() + "\n"
                 + "Grupo: " + buildProperties.getGroup());
-
 
     }
 }

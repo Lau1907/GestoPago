@@ -15,12 +15,12 @@
   <!-- =========================================================================
        APP BAR SUPERIOR
        ========================================================================= -->
-  <header class="app-header">
+  <header class="app-header" id="app-header" style="display: none;">
     <div class="brand">
       <div class="brand-icon">🏦</div>
       <div>
-        <div class="brand-title">GestoPago Web</div>
-        <div class="brand-subtitle" id="header-user-email">Canal WEB Seguro (Sesión Única)</div>
+        <div class="brand-title">GESTOPAGO BANK DIGITAL</div>
+        <div class="brand-subtitle" id="header-user-email">Portal Transaccional Corporativo • Canal WEB</div>
       </div>
     </div>
 
@@ -30,10 +30,6 @@
         <div class="account-badge-label" id="header-account-num">Cuenta: •••• ----</div>
         <div class="account-badge-balance" id="header-balance">$0.00 MXN</div>
       </div>
-
-      <button class="btn-header" onclick="App.switchTab('perfil')" title="Configuración y Conectividad">
-        ⚙️ <span class="hide-mobile">Ajustes</span>
-      </button>
       <button class="btn-header" onclick="Auth.logout()" title="Cerrar Sesión Segura">
         🚪 <span class="hide-mobile">Salir</span>
       </button>
@@ -41,54 +37,124 @@
   </header>
 
   <!-- =========================================================================
-       1. VISTAS DE AUTENTICACIÓN Y 2FA
+       1. VISTAS DE AUTENTICACIÓN, REGISTRO KYC Y 2FA
        ========================================================================= -->
   <div id="auth-views">
     <!-- PANTALLA LOGIN -->
     <div id="auth-login-view" class="auth-wrapper">
-      <div class="auth-card">
-        <div class="auth-icon-circle">🔐</div>
-        <h1 class="auth-title">Iniciar Sesión</h1>
-        <p class="auth-subtitle">Acceso exclusivo a la Plataforma Web de Pagos</p>
+      <div class="auth-split-card">
+        <!-- COLUMNA IZQUIERDA: IDENTIDAD Y SEGURIDAD -->
+        <div class="auth-split-left">
+          <div class="auth-bank-badge" aria-hidden="true">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 21h18"></path>
+              <path d="M3 10h18"></path>
+              <path d="M5 6l7-3 7 3"></path>
+              <path d="M4 10v11"></path>
+              <path d="M20 10v11"></path>
+              <path d="M8 14v3"></path>
+              <path d="M12 14v3"></path>
+              <path d="M16 14v3"></path>
+            </svg>
+          </div>
 
-        <div class="channel-pill">
-          Dispositivo: <strong>WEB</strong> • <span id="current-backend-url-label">http://localhost:8080</span>
+          <h2 class="auth-bank-name">GESTOPAGO BANK</h2>
+          <p class="auth-bank-desc">
+            Pasarela transaccional corporativa y ecosistema de pagos en tiempo real.
+          </p>
+
+          <ul class="auth-feature-list">
+            <li>
+              <span class="auth-feature-icon" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+                  stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                  <path d="m9 12 2 2 4-4"></path>
+                </svg>
+              </span>
+              <span>Verificación en dos pasos (TOTP / correo)</span>
+            </li>
+            <li>
+              <span class="auth-feature-icon" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+                  stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="7" y="2" width="10" height="20" rx="2" ry="2"></rect>
+                  <line x1="12" y1="18" x2="12.01" y2="18"></line>
+                </svg>
+              </span>
+              <span>Una sola sesión activa por usuario</span>
+            </li>
+            <li>
+              <span class="auth-feature-icon" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+                  stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                </svg>
+              </span>
+              <span>Operaciones protegidas con PIN e idempotencia</span>
+            </li>
+          </ul>
+
+          <div class="auth-env-hint">
+            Canal WEB • <span id="current-backend-url-label">http://localhost:8080</span>
+          </div>
         </div>
 
-        <div id="login-error" class="status-banner rejected" style="display: none; margin-bottom: 16px;"></div>
+        <!-- COLUMNA DERECHA: ACCESO BANCARIO -->
+        <div class="auth-split-right">
+          <h1 class="auth-access-title">Acceso bancario</h1>
+          <p class="auth-access-subtitle">Ingresa tus credenciales para continuar</p>
 
-        <form id="login-form">
-          <div class="form-group">
-            <label for="login-email">Correo Electrónico</label>
-            <input type="email" id="login-email" class="form-input" required placeholder="usuario@correo.com"
-              autocomplete="email">
-          </div>
+          <div id="login-error" class="status-banner rejected" style="display: none; margin-bottom: 16px;"></div>
 
-          <div class="form-group">
-            <label for="login-password">Contraseña</label>
-            <div class="password-input-wrapper">
-              <input type="password" id="login-password" class="form-input" required placeholder="••••••••"
-                autocomplete="current-password">
-              <button type="button" class="btn-toggle-password" onclick="Auth.togglePasswordVisibility()"
-                title="Mostrar u ocultar contraseña">
-                <span id="password-toggle-icon">👁️</span>
+          <form id="login-form">
+            <div class="form-group">
+              <label for="login-email">Correo electrónico</label>
+              <div class="input-with-icon">
+                <span class="input-left-icon" aria-hidden="true">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="2" y="4" width="20" height="16" rx="2"></rect>
+                    <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path>
+                  </svg>
+                </span>
+                <input type="email" id="login-email" class="form-input" required placeholder="nombre@correo.com"
+                  autocomplete="email">
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="login-password">Contraseña</label>
+              <div class="password-input-wrapper input-with-icon">
+                <span class="input-left-icon" aria-hidden="true">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                    <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                  </svg>
+                </span>
+                <input type="password" id="login-password" class="form-input" required placeholder="••••••••"
+                  autocomplete="current-password">
+                <button type="button" class="btn-toggle-password" onclick="Auth.togglePasswordVisibility()"
+                  title="Mostrar u ocultar contraseña">
+                  <span id="password-toggle-icon">👁️</span>
+                </button>
+              </div>
+            </div>
+
+            <button type="submit" id="btn-login-submit" class="btn-primary auth-submit-btn">
+              <span>Iniciar sesión</span>
+            </button>
+
+            <div class="auth-register-footer">
+              <span>¿Aún no tienes cuenta?</span>
+              <button type="button" class="auth-link-btn" onclick="Auth.mostrarPantallaRegistro()">
+                Crear cuenta
               </button>
             </div>
-          </div>
-
-          <button type="submit" id="btn-login-submit" class="btn-primary" style="margin-top: 10px;">
-            <span>Ingresar a la Plataforma</span> ➔
-          </button>
-          <button type="button" class="btn-secondary" style="width: 100%; margin-top: 12px;"
-            onclick="Auth.mostrarPantallaRegistro()">
-            Crear Cuenta / Registrar Cliente
-          </button>
-        </form>
-
-        <p style="font-size: 11px; color: var(--text-secondary); margin-top: 20px; line-height: 1.4;">
-          * Control de Sesión Única activo: Si inicia sesión en la aplicación móvil, esta sesión web será invalidada
-          automáticamente por seguridad.
-        </p>
+          </form>
+        </div>
       </div>
     </div>
 
@@ -309,7 +375,7 @@
               <div class="kyc-row-2">
                 <div class="form-group">
                   <label for="register-municipio-select">Alcaldía / Municipio *</label>
-                  <select id="register-municipio-select" class="form-input">
+                  <select id="register-municipio-select" class="form-input" disabled>
                     <option value="">Selecciona un estado primero</option>
                     <option value="__MANUAL__">Otra / Ingresar manualmente</option>
                   </select>
@@ -318,7 +384,7 @@
                 </div>
                 <div class="form-group">
                   <label for="register-colonia-select">Colonia *</label>
-                  <select id="register-colonia-select" class="form-input">
+                  <select id="register-colonia-select" class="form-input" disabled>
                     <option value="">Selecciona un municipio primero</option>
                     <option value="__MANUAL__">Otra / Ingresar manualmente</option>
                   </select>
@@ -408,6 +474,7 @@
         </div>
       </div>
     </div>
+
     <!-- PANTALLA 2FA (OTP 6 DÍGITOS) -->
     <div id="auth-2fa-view" class="auth-wrapper" style="display: none;">
       <div class="auth-card">
@@ -442,194 +509,273 @@
   </div>
 
   <!-- =========================================================================
-       2. VISTAS PRINCIPALES DE LA APLICACIÓN (CATÁLOGO, HISTORIAL, PERFIL)
+       2. VISTAS PRINCIPALES DE LA APLICACIÓN (PANEL BANCARIO + CATÁLOGO / MOVIMIENTOS)
        ========================================================================= -->
   <div id="app-views" style="display: none;">
-    <!-- NAVEGACIÓN ENTRE SECCIONES -->
-    <nav class="nav-tabs">
-      <button class="tab-btn active" data-tab="catalogo" onclick="App.switchTab('catalogo')">
-        🛒 Catálogo de Servicios
-      </button>
-      <button class="tab-btn" data-tab="historial" onclick="App.switchTab('historial')">
-        📜 Historial de Compras
-      </button>
-      <button class="tab-btn" data-tab="perfil" onclick="App.switchTab('perfil')">
-        👤 Perfil y Conectividad
-      </button>
-    </nav>
+    <div class="main-container" style="max-width: 1380px;">
+      <div class="bank-workspace">
+        <!-- COLUMNA IZQUIERDA: TARJETA DIGITAL Y RESUMEN DE TESORERÍA -->
+        <aside class="bank-sidebar">
+          <div class="neobank-card">
+            <div class="neobank-top">
+              <div class="neobank-brand">
+                <div class="neobank-icon">🏦</div>
+                <div>
+                  <div class="neobank-title">GESTOPAGO BANK DIGITAL</div>
+                  <div class="neobank-sub">GestoPago Verified Joint</div>
+                </div>
+              </div>
+              <div style="display: flex; align-items: center; gap: 8px;">
+                <span class="neobank-status" id="sidebar-estatus">ACTIVA</span>
+                <button type="button" class="neobank-gear-btn" title="Seguridad de Cuenta"
+                  onclick="SeguridadCuenta.abrirModal()">
+                  ⚙️
+                </button>
+              </div>
+            </div>
 
-    <main class="main-container">
+            <div class="neobank-chip-row">
+              <div class="neobank-emv"></div>
+              <span style="font-size: 16px; color: #94a3b8;">📶</span>
+            </div>
 
-      <!-- SECCIÓN A: CATÁLOGO DE PRODUCTOS -->
-      <section id="section-catalogo" class="view-section active">
-        <!-- Buscador y chips de categorías -->
-        <div class="search-filter-bar">
-          <div class="search-input-wrapper">
-            <span class="search-icon">🔍</span>
-            <input type="text" id="search-catalog"
-              placeholder="Buscar por servicio (Agua, Luz, Teléfono, Gas) o producto...">
-          </div>
-          <div class="category-chips" id="category-chips">
-            <!-- Renderizado dinámico de chips -->
-          </div>
-        </div>
+            <div class="neobank-label">SALDO DISPONIBLE</div>
+            <div class="neobank-balance" id="sidebar-balance">$0.00 MXN</div>
 
-        <div id="catalogo-loading"
-          style="display: none; justify-content: center; align-items: center; padding: 40px; font-weight: 600; color: var(--primary);">
-          ⏳ Consultando catálogo oficial en GestoPago...
-        </div>
-
-        <div id="catalogo-error" class="status-banner rejected" style="display: none; margin-bottom: 20px;"></div>
-
-        <div id="catalogo-empty"
-          style="display: none; text-align: center; padding: 60px 20px; color: var(--text-secondary);">
-          <div style="font-size: 40px; margin-bottom: 10px;">🔍</div>
-          <h3>No se encontraron productos</h3>
-          <p>Intente con otro término de búsqueda o seleccione otra categoría.</p>
-        </div>
-
-        <div class="products-grid" id="products-grid">
-          <!-- Renderizado dinámico de tarjetas de productos -->
-        </div>
-      </section>
-
-      <!-- SECCIÓN B: HISTORIAL DE COMPRAS (ÚNICAMENTE EXITOSAS) -->
-      <section id="section-historial" class="view-section">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
-          <div>
-            <h2 style="font-size: 20px; font-weight: 700;">Historial de Compras Exitosas</h2>
-            <p style="font-size: 13px; color: var(--text-secondary);">Consulta tus comprobantes y tickets bancarios
-              aprobados</p>
-          </div>
-          <button class="btn-secondary" onclick="Historial.cargar()" id="btn-refresh-history">
-            🔄 Actualizar
-          </button>
-        </div>
-
-        <div id="history-empty" class="dark-card" style="display: none; text-align: center; padding: 60px 20px;">
-          <div style="font-size: 44px; margin-bottom: 12px;">🧾</div>
-          <h3>Sin compras exitosas registradas</h3>
-          <p style="color: var(--text-secondary); margin-bottom: 18px;">Realiza tu primer pago de servicios desde el
-            catálogo oficial.</p>
-          <button class="btn-primary" style="display: inline-flex; width: auto; padding: 8px 24px;"
-            onclick="App.switchTab('catalogo')">
-            Explorar Catálogo
-          </button>
-        </div>
-
-        <div id="history-list">
-          <!-- Renderizado dinámico de tarjetas de historial -->
-        </div>
-      </section>
-
-      <!-- SECCIÓN C: PERFIL Y CONECTIVIDAD -->
-      <section id="section-perfil" class="view-section">
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 24px;">
-          <!-- Tarjeta de Perfil -->
-          <div class="dark-card">
-            <h3 style="margin-bottom: 16px; font-size: 16px; color: var(--primary-light);">👤 Información del Titular
-            </h3>
-            <div style="display: flex; flex-direction: column; gap: 10px; font-size: 14px;">
-              <div><strong>Nombre:</strong> <span id="profile-name">-</span></div>
-              <div><strong>Correo:</strong> <span id="profile-email">-</span></div>
-              <div><strong>Cuenta Bancaria:</strong> <span id="profile-account">-</span></div>
-              <div><strong>Saldo Actual:</strong> <span id="profile-balance"
-                  style="color: var(--accent); font-weight: bold;">$0.00 MXN</span></div>
-              <div><strong>Canal Activo:</strong> <span class="badge-success">WEB</span></div>
+            <div class="neobank-footer-meta">
+              <div>
+                <div class="neobank-label">TITULAR</div>
+                <div class="neobank-meta-val" id="sidebar-titular">-</div>
+              </div>
+              <div style="text-align: right;">
+                <div class="neobank-label">CUENTA DÉBITO</div>
+                <div class="neobank-meta-val" id="sidebar-cuenta">•••• ----</div>
+              </div>
             </div>
           </div>
 
-          <!-- Tarjeta de Conectividad con Backend Spring Boot -->
-          <div class="dark-card">
-            <h3 style="margin-bottom: 16px; font-size: 16px; color: var(--primary-light);">🌐 Conectividad del Backend
-              REST
-            </h3>
-            <div class="form-group">
-              <label for="settings-base-url">Base URL del Servidor Spring Boot</label>
-              <input type="text" id="settings-base-url" class="form-input" value="http://localhost:8080">
+          <div class="treasury-card">
+            <div class="treasury-title">Resumen de Tesorería</div>
+            <div class="treasury-grid">
+              <div class="treasury-box">
+                <div style="color: #38bdf8; font-size: 14px;">💳</div>
+                <div class="treasury-box-val" id="sidebar-treasury-balance">$0.00</div>
+                <div class="treasury-box-sub">Balance Total</div>
+              </div>
+              <div class="treasury-box">
+                <div style="color: #34d399; font-size: 14px;">📄</div>
+                <div class="treasury-box-val" id="sidebar-tx-count">0 completadas</div>
+                <div class="treasury-box-sub">Transacciones</div>
+              </div>
             </div>
+          </div>
+        </aside>
 
-            <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px;">
-              <button class="btn-secondary"
-                onclick="App.setUrlPredefinida('http://localhost:8080')">localhost:8080</button>
-              <button class="btn-secondary"
-                onclick="App.setUrlPredefinida('http://127.0.0.1:8080')">127.0.0.1:8080</button>
-            </div>
-
-            <button class="btn-primary" onclick="App.guardarConfiguracionUrl()">
-              Guardar y Reconectar
+        <!-- PANEL DERECHO: PESTAÑAS Y SECCIONES -->
+        <div class="bank-main-panel">
+          <div class="bank-top-tabs">
+            <button type="button" class="bank-top-tab active" data-tab="catalogo" onclick="App.switchTab('catalogo')">
+              ⊞ Catálogo
+            </button>
+            <button type="button" class="bank-top-tab" data-tab="historial" onclick="App.switchTab('historial')">
+              🕒 Movimientos
             </button>
           </div>
-        </div>
-      </section>
 
-    </main>
+          <!-- SECCIÓN A: CATÁLOGO DE PRODUCTOS -->
+          <section id="section-catalogo" class="view-section active">
+            <div class="search-filter-bar">
+              <div class="search-input-wrapper">
+                <span class="search-icon">🔍</span>
+                <input type="text" id="search-catalog" placeholder="Buscar por servicio, proveedor o producto...">
+              </div>
+              <div class="category-chips" id="category-chips">
+                <!-- Renderizado dinámico de filtros -->
+              </div>
+            </div>
+
+            <div id="catalogo-loading"
+              style="display: none; justify-content: center; align-items: center; padding: 40px; font-weight: 600; color: var(--primary);">
+              ⏳ Consultando catálogo oficial en GestoPago...
+            </div>
+
+            <div id="catalogo-error" class="status-banner rejected" style="display: none; margin-bottom: 20px;"></div>
+
+            <div id="catalogo-empty"
+              style="display: none; text-align: center; padding: 60px 20px; color: var(--text-secondary);">
+              <div style="font-size: 40px; margin-bottom: 10px;">🔍</div>
+              <h3>No se encontraron productos</h3>
+              <p>Intente con otro término de búsqueda o seleccione otra categoría.</p>
+            </div>
+
+            <div class="products-grid" id="products-grid">
+              <!-- Renderizado dinámico de tarjetas de productos -->
+            </div>
+          </section>
+
+          <!-- SECCIÓN B: HISTORIAL DE COMPRAS (MOVIMIENTOS) -->
+          <section id="section-historial" class="view-section">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+              <div>
+                <h2 style="font-size: 20px; font-weight: 700;">Historial de Compras Exitosas</h2>
+                <p style="font-size: 13px; color: var(--text-secondary);">Consulta tus comprobantes y tickets bancarios
+                  aprobados</p>
+              </div>
+              <button type="button" class="btn-secondary" onclick="Historial.cargar()" id="btn-refresh-history">
+                🔄 Actualizar
+              </button>
+            </div>
+
+            <div id="history-empty" class="dark-card" style="display: none; text-align: center; padding: 60px 20px;">
+              <div style="font-size: 44px; margin-bottom: 12px;">🧾</div>
+              <h3>Sin compras exitosas registradas</h3>
+              <p style="color: var(--text-secondary); margin-bottom: 18px;">Realiza tu primer pago de servicios desde el
+                catálogo oficial.</p>
+              <button type="button" class="btn-primary" style="display: inline-flex; width: auto; padding: 8px 24px;"
+                onclick="App.switchTab('catalogo')">
+                Explorar Catálogo
+              </button>
+            </div>
+
+            <div id="history-list">
+              <!-- Renderizado dinámico de tarjetas de historial -->
+            </div>
+          </section>
+
+          <!-- SECCIÓN C: PERFIL Y CONECTIVIDAD -->
+          <section id="section-perfil" class="view-section">
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 24px;">
+              <div class="dark-card">
+                <h3 style="margin-bottom: 16px; font-size: 16px; color: var(--primary-light);">👤 Información del
+                  Titular</h3>
+                <div style="display: flex; flex-direction: column; gap: 10px; font-size: 14px;">
+                  <div><strong>Nombre:</strong> <span id="profile-name">-</span></div>
+                  <div><strong>Correo:</strong> <span id="profile-email">-</span></div>
+                  <div><strong>Cuenta Bancaria:</strong> <span id="profile-account">-</span></div>
+                  <div><strong>Saldo Actual:</strong> <span id="profile-balance"
+                      style="color: var(--accent); font-weight: bold;">$0.00 MXN</span></div>
+                  <div><strong>Canal Activo:</strong> <span class="badge-success">WEB</span></div>
+                </div>
+              </div>
+
+              <div class="dark-card">
+                <h3 style="margin-bottom: 16px; font-size: 16px; color: var(--primary-light);">🌐 Conectividad del
+                  Backend REST</h3>
+                <div class="form-group">
+                  <label for="settings-base-url">Base URL del Servidor Spring Boot</label>
+                  <input type="text" id="settings-base-url" class="form-input" value="http://localhost:8080">
+                </div>
+
+                <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px;">
+                  <button type="button" class="btn-secondary"
+                    onclick="App.setUrlPredefinida('http://localhost:8080')">localhost:8080</button>
+                  <button type="button" class="btn-secondary"
+                    onclick="App.setUrlPredefinida('http://127.0.0.1:8080')">127.0.0.1:8080</button>
+                </div>
+
+                <button type="button" class="btn-primary" onclick="App.guardarConfiguracionUrl()">
+                  Guardar y Reconectar
+                </button>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- =========================================================================
-       3. MODAL DE COMPRA / CONFIRMACIÓN PREVIA CON LOS 4 ESTADOS
+       3. MODAL DE COMPRA EN 2 PASOS (DATOS + PIN 4 DÍGITOS) CON LOS 4 ESTADOS
        ========================================================================= -->
   <div id="modal-compra" class="modal-backdrop">
     <div class="modal-dialog">
       <div class="modal-header">
         <div class="modal-title">Confirmar Compra de Servicio</div>
-        <button class="modal-close" onclick="Pago.cerrarModal()">✕</button>
+        <button type="button" class="modal-close" onclick="Pago.cerrarModal()">✕</button>
       </div>
 
       <div class="modal-body">
-        <p style="font-size: 13px; color: var(--text-secondary); margin-bottom: 14px;">
-          Revise cuidadosamente los datos antes de autorizar el débito bancario:
-        </p>
+        <!-- PASO 1 DE 2: DATOS DE LA OPERACIÓN -->
+        <div id="pago-step-1">
+          <div
+            style="display:inline-block;background:rgba(37,99,235,0.16);color:#93c5fd;border:1px solid rgba(59,130,246,0.35);font-size:11px;font-weight:700;padding:3px 10px;border-radius:12px;margin-bottom:10px;">
+            PASO 1 DE 2 • DATOS DE LA OPERACIÓN
+          </div>
+          <p style="font-size: 13px; color: var(--text-secondary); margin-bottom: 14px;">
+            Revise cuidadosamente los datos antes de continuar a la autorización de seguridad:
+          </p>
 
-        <!-- Tarjeta de resumen de compra adaptable -->
-        <div
-          style="background: var(--surface); padding: 14px; border-radius: var(--radius-md); border: 1px solid var(--border-color); font-size: 13px; line-height: 1.8;">
-          <div style="display: flex; justify-content: space-between;">
-            <span style="color: var(--text-secondary);">Servicio:</span>
-            <strong id="modal-prod-servicio">-</strong>
+          <div
+            style="background: var(--surface); padding: 14px; border-radius: var(--radius-md); border: 1px solid var(--border-color); font-size: 13px; line-height: 1.8;">
+            <div style="display: flex; justify-content: space-between;">
+              <span style="color: var(--text-secondary);">Servicio:</span>
+              <strong id="modal-prod-servicio">-</strong>
+            </div>
+            <div style="display: flex; justify-content: space-between;">
+              <span style="color: var(--text-secondary);">Producto:</span>
+              <strong id="modal-prod-nombre">-</strong>
+            </div>
+            <div style="display: flex; justify-content: space-between;">
+              <span style="color: var(--text-secondary);">Cuenta a Debitar:</span>
+              <strong id="modal-cuenta-numero">-</strong>
+            </div>
+            <div style="display: flex; justify-content: space-between;">
+              <span style="color: var(--text-secondary);">Saldo Disponible:</span>
+              <strong id="modal-cuenta-saldo" style="color: var(--accent);">-</strong>
+            </div>
           </div>
-          <div style="display: flex; justify-content: space-between;">
-            <span style="color: var(--text-secondary);">Producto:</span>
-            <strong id="modal-prod-nombre">-</strong>
+
+          <div style="margin-top: 14px;">
+            <div class="form-group">
+              <label for="modal-input-referencia">Referencia del Servicio (Teléfono, Contrato o Cuenta) *</label>
+              <input type="text" id="modal-input-referencia" class="form-input" placeholder="Ej. 9981234567" required>
+            </div>
+
+            <div class="form-group" id="modal-dv-container" style="display: none;">
+              <label for="modal-input-dv">Dígito Verificador (Obligatorio para este servicio) *</label>
+              <input type="text" id="modal-input-dv" class="form-input" placeholder="Ej. 0 o 1">
+            </div>
+
+            <div class="form-group">
+              <label for="modal-input-monto">Monto a Pagar (MXN) *</label>
+              <input type="number" step="0.01" id="modal-input-monto" class="form-input" placeholder="0.00" required>
+            </div>
           </div>
-          <div style="display: flex; justify-content: space-between;">
-            <span style="color: var(--text-secondary);">Cuenta a Debitar:</span>
-            <strong id="modal-cuenta-numero">-</strong>
-          </div>
-          <div style="display: flex; justify-content: space-between;">
-            <span style="color: var(--text-secondary);">Saldo Disponible:</span>
-            <strong id="modal-cuenta-saldo" style="color: var(--accent);">-</strong>
-          </div>
+
+          <div id="modal-idempotency-key"
+            style="font-size: 11px; color: var(--text-secondary); text-align: center; margin-top: 4px;"></div>
         </div>
 
-        <div style="margin-top: 14px;">
-          <div class="form-group">
-            <label for="modal-input-referencia">Referencia del Servicio (Teléfono, Contrato o Cuenta) *</label>
-            <input type="text" id="modal-input-referencia" class="form-input" placeholder="Ej. 9981234567" required>
+        <!-- PASO 2 DE 2: AUTORIZACIÓN CON PIN DE 4 DÍGITOS -->
+        <div id="pago-step-2" style="display: none;">
+          <div
+            style="display:inline-block;background:rgba(16,185,129,0.15);color:#34d399;border:1px solid rgba(16,185,129,0.35);font-size:11px;font-weight:700;padding:3px 10px;border-radius:12px;margin-bottom:12px;">
+            PASO 2 DE 2 • AUTORIZACIÓN DE SEGURIDAD
           </div>
 
-          <div class="form-group" id="modal-dv-container" style="display: none;">
-            <label for="modal-input-dv">Dígito Verificador (Obligatorio para este servicio) *</label>
-            <input type="text" id="modal-input-dv" class="form-input" placeholder="Ej. 0 o 1">
+          <div
+            style="background: var(--surface); padding: 14px; border-radius: var(--radius-md); border: 1px solid var(--border-color); margin-bottom: 16px; text-align: center;">
+            <div style="font-size: 12px; color: var(--text-secondary);">Monto Total a Debitar</div>
+            <div id="pin-resumen-monto" style="font-size: 22px; font-weight: 800; color: var(--accent); margin: 4px 0;">
+              $0.00 MXN</div>
+            <div style="font-size: 12px; color: var(--text-secondary);">Referencia: <strong id="pin-resumen-ref"
+                style="color: var(--text-primary);">-</strong></div>
           </div>
 
-          <div class="form-group">
-            <label for="modal-input-monto">Monto a Pagar (MXN) *</label>
-            <input type="number" step="0.01" id="modal-input-monto" class="form-input" placeholder="0.00" required>
+          <div class="form-group" style="text-align: center;">
+            <label for="modal-input-pin">Ingresa tu PIN de Seguridad (4 dígitos) *</label>
+            <input type="password" id="modal-input-pin" class="form-input otp-input" maxlength="4" inputmode="numeric"
+              pattern="[0-9]{4}" placeholder="••••" autocomplete="off"
+              oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 4)">
           </div>
         </div>
-
-        <div id="modal-idempotency-key"
-          style="font-size: 11px; color: var(--text-secondary); text-align: center; margin-top: 4px;"></div>
 
         <!-- BANNERS DE LOS 4 ESTADOS DE COMPRA -->
-        <!-- ESTADO PROCESANDO -->
         <div id="banner-processing" class="status-banner"
           style="display: none; background: rgba(37, 99, 235, 0.14); color: #93c5fd; border: 1px solid rgba(59, 130, 246, 0.35);">
           ⏳ Procesando con GestoPago y debitando cuenta bancaria...
         </div>
 
-        <!-- ESTADO 2: COMPRA RECHAZADA -->
         <div id="banner-rejected" class="status-banner rejected" style="display: none;">
           <div>
             <strong>❌ Compra Rechazada:</strong>
@@ -637,19 +783,17 @@
           </div>
         </div>
 
-        <!-- ESTADO 3: COMPRA PENDIENTE (REVISIÓN 504) -->
         <div id="banner-pending" class="status-banner pending" style="display: none; flex-direction: column;">
           <div>
             <strong>⏱️ Compra en Revisión / Pendiente:</strong>
             <div id="banner-pending-msg" style="margin-top: 4px;"></div>
           </div>
-          <button class="btn-secondary" style="margin-top: 10px; align-self: flex-start;"
+          <button type="button" class="btn-secondary" style="margin-top: 10px; align-self: flex-start;"
             onclick="Pago.reconsultarTransaccion()">
             🔄 Reconsultar Estado en Servidor
           </button>
         </div>
 
-        <!-- ESTADO 4: ERROR DE COMUNICACIÓN -->
         <div id="banner-network-error" class="status-banner error" style="display: none;">
           <div>
             <strong>📡 Error de Comunicación:</strong>
@@ -659,10 +803,19 @@
       </div>
 
       <div class="modal-footer">
-        <button class="btn-secondary" onclick="Pago.cerrarModal()">Cancelar</button>
-        <button id="btn-autorizar-debito" class="btn-primary" style="width: auto; padding: 10px 24px;"
+        <button type="button" class="btn-secondary" onclick="Pago.cerrarModal()">Cancelar</button>
+        <button type="button" id="btn-volver-datos" class="btn-secondary" style="display: none;"
+          onclick="Pago.irAPasoPago(1)">
+          ← Volver
+        </button>
+        <button type="button" id="btn-continuar-pin" class="btn-primary" style="width: auto; padding: 10px 22px;"
+          onclick="Pago.continuarAPasoPin()">
+          Continuar a Autorización →
+        </button>
+        <button type="button" id="btn-autorizar-debito" class="btn-primary"
+          style="display: none; width: auto; padding: 10px 24px; background: linear-gradient(135deg, #10b981 0%, #059669 100%);"
           onclick="Pago.ejecutarPago()">
-          Autorizar Débito Seguro
+          Confirmar y Pagar
         </button>
       </div>
     </div>
@@ -675,7 +828,7 @@
     <div class="modal-dialog">
       <div class="modal-header">
         <div class="modal-title">✓ Comprobante Oficial de Pago</div>
-        <button class="modal-close" onclick="Pago.cerrarTicket()">✕</button>
+        <button type="button" class="modal-close" onclick="Pago.cerrarTicket()">✕</button>
       </div>
 
       <div class="modal-body">
@@ -713,7 +866,7 @@
       </div>
 
       <div class="modal-footer">
-        <button class="btn-primary" style="width: 100%;" onclick="Pago.cerrarTicket()">
+        <button type="button" class="btn-primary" style="width: 100%;" onclick="Pago.cerrarTicket()">
           Aceptar y Finalizar
         </button>
       </div>
@@ -734,12 +887,153 @@
           style="font-size: 14px; color: var(--text-secondary); margin-bottom: 24px; line-height: 1.5;">
           Se ha iniciado sesión desde otro dispositivo (plataforma Móvil) o la sesión ha expirado por seguridad.
         </p>
-        <button class="btn-primary" style="width: 100%;" onclick="Auth.cerrarModalSesionInvalida()">
+        <button type="button" class="btn-primary" style="width: 100%;" onclick="Auth.cerrarModalSesionInvalida()">
           Entendido, Ir al Login
         </button>
       </div>
     </div>
   </div>
+
+  <!-- =========================================================================
+       MODAL DE AVISO / CONFIRMACIÓN DE APERTURA BANCARIA
+       ========================================================================= -->
+  <div id="modal-kyc-success" class="modal-backdrop">
+    <div class="modal-dialog" style="max-width: 440px;">
+      <div class="modal-header">
+        <div class="modal-title">🏦 Apertura Bancaria</div>
+        <button type="button" class="modal-close" onclick="Auth.cerrarModalRegistroExitoso()">✕</button>
+      </div>
+
+      <div class="modal-body" style="text-align: center; padding: 28px 24px;">
+        <div
+          style="width: 58px; height: 58px; margin: 0 auto 14px; border-radius: 50%; background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(16, 185, 129, 0.35); color: #34d399; display: flex; align-items: center; justify-content: center; font-size: 28px;">
+          ✓
+        </div>
+        <h3 style="font-size: 18px; font-weight: 800; color: var(--text-primary); margin-bottom: 8px;">
+          ¡Solicitud de apertura bancaria exitosa!
+        </h3>
+        <p id="kyc-success-msg" style="font-size: 13.5px; color: var(--text-secondary); line-height: 1.55; margin: 0;">
+          Ya puedes iniciar sesión con tu correo y contraseña.
+        </p>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn-primary" style="width: 100%;" onclick="Auth.cerrarModalRegistroExitoso()">
+          Ir a iniciar sesión
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       MODAL SEGURIDAD DE CUENTA Y CONFIGURAR NIP DE TARJETA
+       ========================================================================= -->
+  <div id="modal-seguridad-cuenta" class="modal-backdrop">
+    <div class="modal-dialog security-modal-dialog">
+      <!-- VISTA 1: SEGURIDAD DE CUENTA -->
+      <div id="seg-vista-menu">
+        <div class="modal-header security-modal-header">
+          <div class="security-header-left">
+            <div class="security-header-icon card-icon">💳</div>
+            <div>
+              <div class="modal-title">Seguridad de Cuenta</div>
+              <div class="security-modal-sub">Administración de Tarjeta Débito</div>
+            </div>
+          </div>
+          <button type="button" class="modal-close" onclick="SeguridadCuenta.cerrarModal()">✕</button>
+        </div>
+
+        <div class="modal-body security-modal-body">
+          <div class="security-account-box">
+            <div>
+              <div class="security-account-label">Número de Cuenta</div>
+              <div id="seg-numero-cuenta" class="security-account-number">----</div>
+            </div>
+            <span id="seg-estatus-badge" class="neobank-status">ACTIVA</span>
+          </div>
+
+          <div class="security-section-title">Acciones de Tarjeta y Seguridad</div>
+
+          <div class="security-actions-list">
+            <button type="button" class="security-action-card" onclick="SeguridadCuenta.toggleBloqueoTarjeta()">
+              <div id="seg-icono-bloqueo" class="security-action-icon warning">🔒</div>
+              <div class="security-action-text">
+                <div id="seg-titulo-bloqueo" class="security-action-title">Apagar / Bloquear Tarjeta</div>
+                <div id="seg-desc-bloqueo" class="security-action-desc">
+                  Impide transacciones y cargos no reconocidos temporalmente.
+                </div>
+              </div>
+              <div class="security-action-chevron">›</div>
+            </button>
+
+            <button type="button" class="security-action-card" onclick="SeguridadCuenta.abrirVistaNip()">
+              <div class="security-action-icon info">123</div>
+              <div class="security-action-text">
+                <div class="security-action-title">Configurar / Cambiar NIP</div>
+                <div class="security-action-desc">
+                  Modifica tu NIP de 4 dígitos mediante validación 2FA por correo.
+                </div>
+              </div>
+              <div class="security-action-chevron">›</div>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- VISTA 2: CONFIGURAR NIP DE TARJETA -->
+      <div id="seg-vista-nip" style="display: none;">
+        <div class="modal-header security-modal-header">
+          <div class="security-header-left">
+            <div class="security-header-icon nip-icon">123</div>
+            <div class="modal-title">Configurar NIP de Tarjeta</div>
+          </div>
+          <button type="button" class="modal-close" onclick="SeguridadCuenta.cerrarModal()">✕</button>
+        </div>
+
+        <div class="modal-body security-modal-body">
+          <p class="security-nip-help">
+            Ingresa tu nuevo NIP de seguridad de 4 dígitos para autorizar pagos y compras de servicios.
+          </p>
+
+          <div class="security-nip-grid">
+            <div class="form-group" style="margin-bottom: 0;">
+              <label for="seg-nuevo-nip">Nuevo NIP <span class="req-star">*</span></label>
+              <div class="security-input-wrap">
+                <span class="security-prefix-stars">***</span>
+                <input type="password" id="seg-nuevo-nip" maxlength="4" inputmode="numeric" placeholder="••••"
+                  autocomplete="new-password" oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 4)">
+              </div>
+            </div>
+
+            <div class="form-group" style="margin-bottom: 0;">
+              <label for="seg-confirmar-nip">Confirmar NIP <span class="req-star">*</span></label>
+              <div class="security-input-wrap">
+                <span class="security-prefix-lock">🔐</span>
+                <input type="password" id="seg-confirmar-nip" maxlength="4" inputmode="numeric" placeholder="••••"
+                  autocomplete="new-password" oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 4)">
+                <button type="button" id="btn-seg-eye-nip" class="security-eye-btn" title="Mostrar / ocultar NIP"
+                  onclick="SeguridadCuenta.toggleVerNip()">👁️</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="seg-feedback" class="security-feedback" style="display: none;"></div>
+
+          <button type="button" id="btn-seg-nip-submit" class="btn-primary security-save-nip-btn"
+            onclick="SeguridadCuenta.guardarNip()">
+            Guardar NIP de Tarjeta
+          </button>
+
+          <button type="button" class="security-back-btn" onclick="SeguridadCuenta.volverMenuAcciones()">
+            ← Volver a Seguridad de Cuenta
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- NOTIFICACIONES TOAST DE SEGURIDAD -->
+  <div id="seg-toast-container" class="seg-toast-container"></div>
 
   <!-- SCRIPTS DE LA APLICACIÓN -->
   <script src="js/config.js"></script>
@@ -749,6 +1043,7 @@
   <script src="js/domicilio.js"></script>
   <script src="js/pago.js"></script>
   <script src="js/historial.js"></script>
+  <script src="js/seguridad.js"></script>
   <script src="js/auth.js"></script>
   <script src="js/app.js"></script>
 </body>
