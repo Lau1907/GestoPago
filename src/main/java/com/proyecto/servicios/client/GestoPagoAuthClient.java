@@ -4,6 +4,7 @@ import com.proyecto.servicios.config.GestoPagoFeignConfig;
 import com.proyecto.servicios.model.gestopago.GestoPagoAuthResponse;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 
 @FeignClient(name = "gestoPagoAuth", url = "${gestopago.auth.url}", configuration = GestoPagoFeignConfig.class)
@@ -11,8 +12,17 @@ public interface GestoPagoAuthClient {
 
     @PostMapping("/sistema/app/jwt-gp/authenticate/")
     GestoPagoAuthResponse authenticate(
+            @RequestHeader(value = "X-API-Key", required = false) String apiKey,
             @RequestParam("idDistribuidor") Integer idDistribuidor,
             @RequestParam("codigoDispositivo") String codigoDispositivo,
             @RequestParam("password") String password
     );
+
+    default GestoPagoAuthResponse authenticate(
+            Integer idDistribuidor,
+            String codigoDispositivo,
+            String password
+    ) {
+        return authenticate(null, idDistribuidor, codigoDispositivo, password);
+    }
 }

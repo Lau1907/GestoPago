@@ -121,5 +121,12 @@ const ApiClient = {
       method: 'POST',
       body: body ? JSON.stringify(body) : null
     });
+  },
+  put(url, body, options = {}) {
+    return this.request(url, {
+      ...options,
+      method: 'PUT',
+      body: body ? JSON.stringify(body) : null
+    });
   }
 };

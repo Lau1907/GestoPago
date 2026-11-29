@@ -62,11 +62,20 @@ public class PagoServicioResponse {
     @Schema(description = "Folio asignado por GestoPago", example = "GP-20261027-001")
     private String folioGestoPago;
 
+    @Schema(description = "ID de transacción asignado por el proveedor GestoPago", example = "987654321")
+    private String idTransaccionProveedor;
+
+    @Schema(description = "Código UPC del producto si aplica", example = "7501234567890")
+    private String codigoUpc;
+
     @Schema(description = "Número de autorización de GestoPago", example = "AUTH987654")
     private String autorizacionGestoPago;
 
     @Schema(description = "Leyenda o ticket de comprobante emitido por GestoPago")
     private String ticket;
+
+    @Schema(description = "URL completa del logotipo del servicio/producto en GestoPago", example = "https://gestopago.portalventas.net/gestopago/logo/56")
+    private String urlLogo;
 
     @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ss")
     @Schema(description = "Fecha y hora del registro de la transacción", example = "2026-10-27T16:50:00")

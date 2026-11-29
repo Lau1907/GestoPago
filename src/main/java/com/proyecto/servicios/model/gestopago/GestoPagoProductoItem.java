@@ -48,6 +48,12 @@ public class GestoPagoProductoItem {
     @XmlAttribute(name = "tipoReferencia")
     private String tipoReferencia;
 
+    @XmlAttribute(name = "codigoUPC")
+    private String codigoUpc;
+
+    @XmlAttribute(name = "urlLogo")
+    private String urlLogo;
+
     @XmlElement(name = "legend")
     private String legend;
 }
