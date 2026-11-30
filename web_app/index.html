@@ -12,6 +12,45 @@
 
 <body>
 
+  <!-- BANNER INTELIGENTE PARA MÓVIL (DESCARGA DE APP ANDROID) -->
+  <div id="mobile-app-banner"
+    style="display: none; background: #0f172a; color: #f8fafc; padding: 10px 16px; border-bottom: 1px solid #1e293b; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; z-index: 9999; position: sticky; top: 0;">
+    <div>
+      <strong>📱 App Móvil GestoPago disponible</strong>
+      <div style="font-size: 11px; color: #94a3b8;">Descarga la app Android (.APK) o continúa en la web.</div>
+    </div>
+    <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
+      <a id="btn-download-apk" href="https://github.com/Lau1907/GestoPago/releases/download/v1.0.0/GestoPago.apk"
+        download="GestoPago.apk"
+        style="background: #10b981; color: #ffffff; text-decoration: none; padding: 7px 12px; border-radius: 8px; font-weight: 700; font-size: 12px;">
+        Descargar APK
+      </a>
+      <button type="button" onclick="document.getElementById('mobile-app-banner').style.display='none'"
+        style="background: transparent; border: none; color: #94a3b8; font-size: 16px; cursor: pointer;">✕</button>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const esAndroid = /Android/i.test(navigator.userAgent);
+      const esMovil = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+      const banner = document.getElementById('mobile-app-banner');
+      const btnApk = document.getElementById('btn-download-apk');
+
+      if (esMovil && banner) {
+        banner.style.display = 'flex';
+        if (!esAndroid && btnApk) {
+          btnApk.textContent = 'Continuar en Web';
+          btnApk.removeAttribute('download');
+          btnApk.onclick = function (e) {
+            e.preventDefault();
+            banner.style.display = 'none';
+          };
+        }
+      }
+    })();
+  </script>
+
   <!-- =========================================================================
        APP BAR SUPERIOR
        ========================================================================= -->
@@ -37,7 +76,7 @@
   </header>
 
   <!-- =========================================================================
-       1. VISTAS DE AUTENTICACIÓN, REGISTRO KYC Y 2FA
+1. VISTAS DE AUTENTICACIÓN, REGISTRO KYC Y 2FA
        ========================================================================= -->
   <div id="auth-views">
     <!-- PANTALLA LOGIN -->
@@ -509,7 +548,7 @@
   </div>
 
   <!-- =========================================================================
-       2. VISTAS PRINCIPALES DE LA APLICACIÓN (PANEL BANCARIO + CATÁLOGO / MOVIMIENTOS)
+2. VISTAS PRINCIPALES DE LA APLICACIÓN (PANEL BANCARIO + CATÁLOGO / MOVIMIENTOS)
        ========================================================================= -->
   <div id="app-views" style="display: none;">
     <div class="main-container" style="max-width: 1380px;">
@@ -688,7 +727,7 @@
   </div>
 
   <!-- =========================================================================
-       3. MODAL DE COMPRA EN 2 PASOS (DATOS + PIN 4 DÍGITOS) CON LOS 4 ESTADOS
+3. MODAL DE COMPRA EN 2 PASOS (DATOS + PIN 4 DÍGITOS) CON LOS 4 ESTADOS
        ========================================================================= -->
   <div id="modal-compra" class="modal-backdrop">
     <div class="modal-dialog">
@@ -825,7 +864,7 @@
   </div>
 
   <!-- =========================================================================
-       4. MODAL DE TICKET / COMPROBANTE BANCARIO OFICIAL
+4. MODAL DE TICKET / COMPROBANTE BANCARIO OFICIAL
        ========================================================================= -->
   <div id="modal-ticket" class="modal-backdrop">
     <div class="modal-dialog">
@@ -877,7 +916,7 @@
   </div>
 
   <!-- =========================================================================
-       5. MODAL DE SESIÓN CERRADA / INVALIDADA (HTTP 401 CONTROL SESIÓN ÚNICA)
+5. MODAL DE SESIÓN CERRADA / INVALIDADA (HTTP 401 CONTROL SESIÓN ÚNICA)
        ========================================================================= -->
   <div id="modal-session-invalidated" class="modal-backdrop">
     <div class="modal-dialog">
