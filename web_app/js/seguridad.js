@@ -68,7 +68,6 @@ const SeguridadCuenta = {
         }
     },
 
-    // Alias por compatibilidad
     abrirFlujoNip() {
         this.abrirVistaNip();
     },
@@ -206,9 +205,11 @@ const SeguridadCuenta = {
             const urlPin = endpoints.cambiarNip || `/usuarios/${usuarioId}/pin`;
             const urlReemplazada = urlPin.includes('{id}') ? urlPin.replace('{id}', usuarioId) : urlPin;
 
-            const baseUrl = (typeof AppConfig !== 'undefined' && AppConfig.baseUrl)
-                ? AppConfig.baseUrl.replace(/\/$/, '')
-                : 'http://localhost:8080';
+            const baseUrl = (typeof AppConfig !== 'undefined' && typeof AppConfig.getBaseUrl === 'function')
+                ? AppConfig.getBaseUrl().replace(/\/$/, '')
+                : ((typeof AppConfig !== 'undefined' && AppConfig.baseUrl)
+                    ? AppConfig.baseUrl.replace(/\/$/, '')
+                    : 'https://gestopago-production.up.railway.app');
             const fullUrl = urlReemplazada.startsWith('http')
                 ? urlReemplazada
                 : `${baseUrl}${urlReemplazada.startsWith('/') ? '' : '/'}${urlReemplazada}`;

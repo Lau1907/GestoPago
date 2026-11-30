@@ -3,14 +3,17 @@ import 'package:shared_preferences/shared_preferences.dart';
 class AppConfig {
   static const String _keyBaseUrl = 'backend_base_url';
 
-  // URLs por defecto recomendadas
+  // URL de producción en Railway
+  static const String defaultProductionUrl = 'https://gestopago-production.up.railway.app';
+
+  // URLs por defecto para desarrollo local
   static const String defaultAndroidEmulatorUrl = 'http://10.0.2.2:8080';
   static const String defaultLoopbackUrl = 'http://127.0.0.1:8080';
   static const String defaultLocalhostUrl = 'http://localhost:8080';
   static const String defaultLanUrl = 'http://192.168.0.102:8080';
 
   // URL activa en memoria
-  static String baseUrl = defaultLanUrl;
+  static String baseUrl = defaultProductionUrl;
 
   // Timeout de red
   static const Duration requestTimeout = Duration(seconds: 25);

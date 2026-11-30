@@ -97,7 +97,7 @@
           </ul>
 
           <div class="auth-env-hint">
-            Canal WEB • <span id="current-backend-url-label">http://localhost:8080</span>
+            Canal WEB • <span id="current-backend-url-label">https://gestopago-production.up.railway.app</span>
           </div>
         </div>
 
@@ -663,10 +663,13 @@
                   Backend REST</h3>
                 <div class="form-group">
                   <label for="settings-base-url">Base URL del Servidor Spring Boot</label>
-                  <input type="text" id="settings-base-url" class="form-input" value="http://localhost:8080">
+                  <input type="text" id="settings-base-url" class="form-input"
+                    value="https://gestopago-production.up.railway.app">
                 </div>
 
                 <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px;">
+                  <button type="button" class="btn-secondary"
+                    onclick="App.setUrlPredefinida('https://gestopago-production.up.railway.app')">Railway Prod</button>
                   <button type="button" class="btn-secondary"
                     onclick="App.setUrlPredefinida('http://localhost:8080')">localhost:8080</button>
                   <button type="button" class="btn-secondary"

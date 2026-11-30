@@ -107,7 +107,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 style: const TextStyle(color: AppTheme.textPrimary),
                 decoration: const InputDecoration(
                   labelText: 'URL Base',
-                  hintText: 'http://192.168.0.102:8080',
+                  hintText: 'https://gestopago-production.up.railway.app',
                 ),
               ),
               const SizedBox(height: 12),
@@ -116,7 +116,11 @@ class _LoginScreenState extends State<LoginScreen> {
                 runSpacing: 6,
                 children: [
                   OutlinedButton(
-                    onPressed: () { urlController.text = 'http://192.168.0.102:8080'; },
+                    onPressed: () { urlController.text = AppConfig.defaultProductionUrl; },
+                    child: const Text('Railway Prod', style: TextStyle(fontSize: 11)),
+                  ),
+                  OutlinedButton(
+                    onPressed: () { urlController.text = AppConfig.defaultLanUrl; },
                     child: const Text('192.168.0.102:8080', style: TextStyle(fontSize: 11)),
                   ),
                   OutlinedButton(
@@ -131,7 +135,7 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
               const SizedBox(height: 8),
               const Text(
-                'Para dispositivo físico: use la IP de su red local (ej. http://192.168.0.102:8080).',
+                'En producción usa la URL de Railway; en local puedes usar tu IP LAN, 10.0.2.2 o 127.0.0.1.',
                 style: TextStyle(fontSize: 10, color: AppTheme.textMuted, fontStyle: FontStyle.italic),
               ),
             ],
@@ -184,7 +188,7 @@ class _LoginScreenState extends State<LoginScreen> {
               child: const Icon(Icons.account_balance, size: 18, color: Colors.white),
             ),
             const SizedBox(width: 10),
-            const Text('Banca Digital'),
+            const Text('GESTOPAGO BANK'),
           ],
         ),
         actions: [

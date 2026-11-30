@@ -44,7 +44,7 @@ class SettingsScreen extends StatelessWidget {
                 style: const TextStyle(color: AppTheme.textPrimary),
                 decoration: const InputDecoration(
                   labelText: 'Base URL Backend',
-                  hintText: 'http://192.168.0.102:8080',
+                  hintText: 'https://gestopago-production.up.railway.app',
                 ),
               ),
               const SizedBox(height: 12),
@@ -53,7 +53,11 @@ class SettingsScreen extends StatelessWidget {
                 runSpacing: 6,
                 children: [
                   OutlinedButton(
-                    onPressed: () => controller.text = 'http://192.168.0.102:8080',
+                    onPressed: () => controller.text = AppConfig.defaultProductionUrl,
+                    child: const Text('Railway Prod', style: TextStyle(fontSize: 11)),
+                  ),
+                  OutlinedButton(
+                    onPressed: () => controller.text = AppConfig.defaultLanUrl,
                     child: const Text('192.168.0.102:8080', style: TextStyle(fontSize: 11)),
                   ),
                   OutlinedButton(
@@ -68,7 +72,7 @@ class SettingsScreen extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               const Text(
-                'Para dispositivo físico: use la IP local de su PC o ejecute "adb reverse tcp:8080 tcp:8080".',
+                'Para producción usa Railway; para pruebas locales usa tu IP LAN o "adb reverse tcp:8080 tcp:8080".',
                 style: TextStyle(fontSize: 10, color: AppTheme.textMuted, fontStyle: FontStyle.italic),
               ),
             ],
@@ -165,7 +169,6 @@ class SettingsScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         children: [
-          // ── Tarjeta de Perfil ──────────────────────────────────────────────
           _darkCard(
             child: Padding(
               padding: const EdgeInsets.all(16),
@@ -220,7 +223,6 @@ class SettingsScreen extends StatelessWidget {
             ),
           ),
 
-          // ── Seguridad de Tarjeta y NIP ─────────────────────────────────────
           _sectionTitle('Seguridad de Cuenta y Tarjeta'),
           _darkCard(
             child: ListTile(
@@ -244,7 +246,6 @@ class SettingsScreen extends StatelessWidget {
             ),
           ),
 
-          // ── Cuentas bancarias ──────────────────────────────────────────────
           _sectionTitle('Cuentas Bancarias Disponibles'),
           if (authProvider.cuentas.isEmpty)
             _darkCard(
@@ -305,7 +306,6 @@ class SettingsScreen extends StatelessWidget {
               );
             }),
 
-          // ── Conectividad ───────────────────────────────────────────────────
           _sectionTitle('Conectividad del Backend'),
           _darkCard(
             child: ListTile(
@@ -337,7 +337,6 @@ class SettingsScreen extends StatelessWidget {
 
           const SizedBox(height: 28),
 
-          // ── Cerrar Sesión ──────────────────────────────────────────────────
           CustomButton(
             text: 'Cerrar Sesión Segura',
             icon: Icons.logout,

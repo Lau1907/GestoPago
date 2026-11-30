@@ -2,8 +2,8 @@
  * Configuración global del Frontend Web de GestoPago
  */
 const AppConfig = {
-  // URL base del backend Spring Boot (configurable en tiempo de ejecución)
-  DEFAULT_BASE_URL: 'http://localhost:8080',
+  // URL base del backend Spring Boot en producción
+  DEFAULT_BASE_URL: 'https://gestopago-production.up.railway.app',
 
   // Canal de dispositivo exigido por el backend para el control de sesión única
   DEVICE_CHANNEL: 'WEB',
@@ -23,7 +23,11 @@ const AppConfig = {
   },
 
   getBaseUrl() {
-    return localStorage.getItem(this.STORAGE_KEYS.BASE_URL) || this.DEFAULT_BASE_URL;
+    const saved = localStorage.getItem(this.STORAGE_KEYS.BASE_URL);
+    if (!saved || saved.includes('localhost') || saved.includes('127.0.0.1')) {
+      return this.DEFAULT_BASE_URL;
+    }
+    return saved;
   },
 
   setBaseUrl(newUrl) {
