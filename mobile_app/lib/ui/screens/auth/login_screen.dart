@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../../../config/app_config.dart';
 import '../../../config/app_theme.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/config_provider.dart';
@@ -84,86 +83,6 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
-  void _mostrarDialogoConfiguracionUrl() {
-    final configProvider = context.read<ConfigProvider>();
-    final urlController = TextEditingController(text: configProvider.currentBaseUrl);
-
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Configurar Backend URL'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text(
-                'Seleccione o ingrese la URL base de su backend Spring Boot:',
-                style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
-              ),
-              const SizedBox(height: 14),
-              TextField(
-                controller: urlController,
-                style: const TextStyle(color: AppTheme.textPrimary),
-                decoration: const InputDecoration(
-                  labelText: 'URL Base',
-                  hintText: 'https://gestopago-production.up.railway.app',
-                ),
-              ),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  OutlinedButton(
-                    onPressed: () { urlController.text = AppConfig.defaultProductionUrl; },
-                    child: const Text('Railway Prod', style: TextStyle(fontSize: 11)),
-                  ),
-                  OutlinedButton(
-                    onPressed: () { urlController.text = AppConfig.defaultLanUrl; },
-                    child: const Text('192.168.0.102:8080', style: TextStyle(fontSize: 11)),
-                  ),
-                  OutlinedButton(
-                    onPressed: () { urlController.text = AppConfig.defaultAndroidEmulatorUrl; },
-                    child: const Text('10.0.2.2 (Android)', style: TextStyle(fontSize: 11)),
-                  ),
-                  OutlinedButton(
-                    onPressed: () { urlController.text = AppConfig.defaultLoopbackUrl; },
-                    child: const Text('127.0.0.1:8080', style: TextStyle(fontSize: 11)),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'En producción usa la URL de Railway; en local puedes usar tu IP LAN, 10.0.2.2 o 127.0.0.1.',
-                style: TextStyle(fontSize: 10, color: AppTheme.textMuted, fontStyle: FontStyle.italic),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancelar'),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              final cleanUrl = urlController.text.trim();
-              if (cleanUrl.isEmpty) return;
-              await configProvider.updateBaseUrl(cleanUrl);
-              if (!ctx.mounted) return;
-              Navigator.pop(ctx);
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text('URL actualizada a: $cleanUrl')),
-              );
-            },
-            child: const Text('Guardar'),
-          ),
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final authProvider = context.watch<AuthProvider>();
@@ -191,13 +110,6 @@ class _LoginScreenState extends State<LoginScreen> {
             const Text('GESTOPAGO BANK'),
           ],
         ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.settings_outlined),
-            tooltip: 'Configurar URL Backend',
-            onPressed: _mostrarDialogoConfiguracionUrl,
-          ),
-        ],
       ),
       body: SafeArea(
         child: Center(

@@ -7,7 +7,6 @@ import '../../../providers/historial_provider.dart';
 import '../../widgets/seguridad_cuenta_sheet.dart';
 import '../catalogo/catalogo_screen.dart';
 import '../historial/historial_screen.dart';
-import '../settings/settings_screen.dart';
 
 class MainNavigationScreen extends StatefulWidget {
   const MainNavigationScreen({super.key});
@@ -29,11 +28,35 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     );
   }
 
-  void _abrirPerfilAjustes() {
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => const SettingsScreen()),
+  Future<void> _cerrarSesion() async {
+    final confirmar = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Cerrar Sesión Segura'),
+        content: const Text(
+          '¿Está seguro de que desea cerrar su sesión? Se eliminarán los tokens de acceso y credenciales almacenadas.',
+          style: TextStyle(fontSize: 14),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancelar'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: AppTheme.danger),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Cerrar Sesión'),
+          ),
+        ],
+      ),
     );
+
+    if (confirmar != true || !mounted) return;
+
+    final authProvider = context.read<AuthProvider>();
+    final historialProvider = context.read<HistorialProvider>();
+    await authProvider.logout();
+    await historialProvider.limpiar();
   }
 
   String _ultimos4Digitos(String? numeroCuenta) {
@@ -113,8 +136,8 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                   ),
                 ),
                 IconButton(
-                  tooltip: 'Perfil y Ajustes',
-                  onPressed: _abrirPerfilAjustes,
+                  tooltip: 'Cerrar sesión',
+                  onPressed: _cerrarSesion,
                   icon: Container(
                     padding: const EdgeInsets.all(7),
                     decoration: BoxDecoration(
@@ -123,9 +146,9 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                       border: Border.all(color: AppTheme.borderColor),
                     ),
                     child: const Icon(
-                      Icons.manage_accounts_outlined,
+                      Icons.logout_rounded,
                       size: 18,
-                      color: AppTheme.textPrimary,
+                      color: AppTheme.danger,
                     ),
                   ),
                 ),
