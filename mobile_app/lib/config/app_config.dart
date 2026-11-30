@@ -36,12 +36,23 @@ class AppConfig {
   static String get listarCuentasEndpoint => '$baseUrl/cuentas/buscar';
   static String get registrarClienteEndpoint => '$baseUrl/clientes';
 
-  /// Inicializa la configuración cargando la URL guardada previamente
+  /// Inicializa la configuración asegurando siempre Railway en producción
+  /// y limpiando cualquier IP LAN/local residual guardada previamente.
   static Future<void> initialize() async {
     final prefs = await SharedPreferences.getInstance();
-    final savedUrl = prefs.getString(_keyBaseUrl);
-    if (savedUrl != null && savedUrl.trim().isNotEmpty) {
-      baseUrl = savedUrl.trim().replaceAll(RegExp(r'/+$'), '');
+    final savedUrl = prefs.getString(_keyBaseUrl)?.trim().replaceAll(RegExp(r'/+$'), '');
+
+    final isLocalSavedUrl = savedUrl != null &&
+        (savedUrl.contains('192.168.') ||
+            savedUrl.contains('10.0.2.2') ||
+            savedUrl.contains('127.0.0.1') ||
+            savedUrl.contains('localhost'));
+
+    if (savedUrl == null || savedUrl.isEmpty || isLocalSavedUrl) {
+      baseUrl = defaultProductionUrl;
+      await prefs.setString(_keyBaseUrl, defaultProductionUrl);
+    } else {
+      baseUrl = savedUrl;
     }
   }
 
