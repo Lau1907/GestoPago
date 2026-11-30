@@ -5,6 +5,7 @@ class PagoServicioRequest {
   final double monto;
   final String referencia;
   final String? digitoVerificador;
+  final String pin;
   final String idempotencyKey;
 
   PagoServicioRequest({
@@ -14,6 +15,7 @@ class PagoServicioRequest {
     required this.monto,
     required this.referencia,
     this.digitoVerificador,
+    required this.pin,
     required this.idempotencyKey,
   });
 
@@ -24,6 +26,7 @@ class PagoServicioRequest {
       'idProducto': idProducto,
       'monto': monto,
       'referencia': referencia.trim(),
+      'pin': pin.trim(),
       'idempotencyKey': idempotencyKey,
     };
     if (digitoVerificador != null && digitoVerificador!.isNotEmpty) {

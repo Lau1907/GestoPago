@@ -5,20 +5,22 @@ import '../../services/historial_service.dart';
 class HistorialProvider extends ChangeNotifier {
   final HistorialService _historialService;
 
-  List<PagoServicioResponse> _comprasExitosas = [];
+  List<PagoServicioResponse> _movimientos = [];
   bool _isLoading = false;
   String? _errorMessage;
   int? _lastClienteId;
   String? _lastNumeroCuenta;
 
-  List<PagoServicioResponse> get comprasExitosas => _comprasExitosas;
+  List<PagoServicioResponse> get movimientos => _movimientos;
+  List<PagoServicioResponse> get comprasExitosas =>
+      _movimientos.where((c) => c.isExitosa).toList();
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
 
   HistorialProvider({HistorialService? historialService})
       : _historialService = historialService ?? HistorialService();
 
-  /// Consulta y filtra **exclusivamente las compras exitosas**
+  /// Consulta los movimientos del cliente/cuenta desde el backend
   Future<void> cargarHistorial({int? clienteId, String? numeroCuenta}) async {
     if (clienteId != null) _lastClienteId = clienteId;
     if (numeroCuenta != null) _lastNumeroCuenta = numeroCuenta;
@@ -28,12 +30,11 @@ class HistorialProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final list = await _historialService.obtenerComprasExitosas(
+      final list = await _historialService.obtenerMovimientos(
         clienteId: _lastClienteId,
         numeroCuenta: _lastNumeroCuenta,
       );
-      // Garantizar que únicamente se muestren compras exitosas
-      _comprasExitosas = list.where((c) => c.isExitosa).toList();
+      _movimientos = list;
       _isLoading = false;
       notifyListeners();
     } catch (e) {
@@ -45,7 +46,7 @@ class HistorialProvider extends ChangeNotifier {
 
   Future<void> limpiar() async {
     await _historialService.limpiarHistorial();
-    _comprasExitosas = [];
+    _movimientos = [];
     _lastClienteId = null;
     _lastNumeroCuenta = null;
     notifyListeners();

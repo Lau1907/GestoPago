@@ -5,6 +5,7 @@ import '../../../core/utils/formatters.dart';
 import '../../../models/gestopago/producto_item.dart';
 import '../../../providers/catalogo_provider.dart';
 import '../../widgets/empty_state_view.dart';
+import '../../widgets/servicio_logo_widget.dart';
 import 'producto_detalle_sheet.dart';
 
 class CatalogoScreen extends StatefulWidget {
@@ -180,30 +181,11 @@ class _CatalogoScreenState extends State<CatalogoScreen> {
                             padding: const EdgeInsets.all(16),
                             child: Row(
                               children: [
-                                // Ícono del servicio (logo de red o ícono fallback)
-                                Container(
-                                  width: 48,
-                                  height: 48,
-                                  decoration: BoxDecoration(
-                                    color: AppTheme.primary.withValues(alpha: 0.15),
-                                    borderRadius: BorderRadius.circular(12),
-                                    border: Border.all(
-                                      color: AppTheme.primary.withValues(alpha: 0.25),
-                                    ),
-                                  ),
-                                  child: ClipRRect(
-                                    borderRadius: BorderRadius.circular(11),
-                                    child: item.urlLogo != null
-                                        ? Image.network(
-                                            item.urlLogo!,
-                                            width: 48,
-                                            height: 48,
-                                            fit: BoxFit.contain,
-                                            errorBuilder: (_, __, ___) =>
-                                                Icon(iconData, color: AppTheme.primaryLight, size: 26),
-                                          )
-                                        : Icon(iconData, color: AppTheme.primaryLight, size: 26),
-                                  ),
+                                // Logo desde proxy Spring Boot con JWT + caché en memoria
+                                ServicioLogoWidget(
+                                  producto: item,
+                                  size: 48,
+                                  fallbackIcon: iconData,
                                 ),
                                 const SizedBox(width: 14),
 

@@ -18,9 +18,11 @@ class PagoService {
     required double monto,
     required String referencia,
     String? digitoVerificador,
+    required String pin,
     String? customIdempotencyKey,
   }) async {
-    final idempotencyKey = customIdempotencyKey ?? IdGenerator.generateIdempotencyKey();
+    final idempotencyKey =
+        customIdempotencyKey ?? IdGenerator.generateIdempotencyKey();
 
     final request = PagoServicioRequest(
       clienteId: clienteId,
@@ -29,6 +31,7 @@ class PagoService {
       monto: monto,
       referencia: referencia,
       digitoVerificador: digitoVerificador,
+      pin: pin,
       idempotencyKey: idempotencyKey,
     );
 

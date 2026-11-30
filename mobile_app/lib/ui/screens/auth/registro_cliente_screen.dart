@@ -190,7 +190,7 @@ class _RegistroClienteScreenState extends State<RegistroClienteScreen> {
       }
       final fecha = _fechaNacimientoController.text.trim();
       if (fecha.isEmpty || !_esMayorDeEdad(fecha)) {
-        return 'Debes ser mayor de 18 años para solicitar la apertura.';
+        return 'Debes ser mayor de 18 años para solicitar la apertura bancaria.';
       }
       if (_sexo == null) return 'Selecciona tu sexo.';
       if (_estadoCivil == null) return 'Selecciona tu estado civil.';
@@ -222,7 +222,7 @@ class _RegistroClienteScreenState extends State<RegistroClienteScreen> {
         return 'Ingresa un correo electrónico válido.';
       }
       if (_ocupacion == null) return 'Selecciona tu ocupación.';
-      if (_rangoIngresoKey == null) return 'Selecciona tu rango de ingreso.';
+      if (_rangoIngresoKey == null) return 'Selecciona tu rango de ingreso mensual.';
       return null;
     }
 
@@ -267,29 +267,37 @@ class _RegistroClienteScreenState extends State<RegistroClienteScreen> {
   bool _pwdHasDigit(String p) => RegExp(r'[0-9]').hasMatch(p);
   bool _pwdHasSymbol(String p) => RegExp(r'[^A-Za-z0-9]').hasMatch(p);
 
-  // ── CP Autocomplete helpers ────────────────────────────────────────────────
-
   Future<void> _onCpInput(String cp) async {
     final clean = cp.replaceAll(RegExp(r'[^0-9]'), '');
     if (clean.length < 5) {
-      setState(() { _cpStatus = ''; _ultimoCpConsultado = ''; });
+      setState(() {
+        _cpStatus = '';
+        _ultimoCpConsultado = '';
+      });
       return;
     }
     if (clean == _ultimoCpConsultado) return;
     _ultimoCpConsultado = clean;
-    setState(() { _cpLoading = true; _cpStatus = 'Consultando C.P. en México...'; });
+    setState(() {
+      _cpLoading = true;
+      _cpStatus = 'Consultando C.P. en México...';
+    });
     final resultado = await DomicilioService.buscarPorCodigoPostal(clean);
     if (!mounted) return;
     if (resultado != null && resultado.estado.isNotEmpty) {
       _aplicarResultadoPostal(resultado);
+      final resumen = resultado.municipio.isNotEmpty
+          ? '${resultado.municipio}, ${resultado.estado}'
+          : '${resultado.estado} (selecciona o escribe tu municipio)';
       setState(() {
         _cpLoading = false;
-        _cpStatus = '✓ C.P. $clean localizado: ${resultado.municipio.isNotEmpty ? '${resultado.municipio}, ' : ''}${resultado.estado}';
+        _cpStatus = '✓ C.P. $clean localizado: $resumen';
       });
     } else {
       setState(() {
         _cpLoading = false;
-        _cpStatus = 'C.P. no encontrado en línea. Selecciona Estado/Municipio o usa "Otra / Ingresar manualmente".';
+        _cpStatus =
+            'C.P. no encontrado en línea. Selecciona Estado/Municipio o usa "Otra / Ingresar manualmente".';
       });
     }
   }
@@ -310,7 +318,7 @@ class _RegistroClienteScreenState extends State<RegistroClienteScreen> {
           : (r.municipio.isNotEmpty ? DomicilioService.coloniasDe(r.estado, r.municipio) : []);
       _coloniaSeleccionada = _coloniasDisponibles.isNotEmpty ? _coloniasDisponibles.first : null;
       _coloniaController.text = _coloniaSeleccionada ?? '';
-      _coloniaManual = false;
+      _coloniaManual = _coloniasDisponibles.isEmpty && r.municipio.isNotEmpty;
     });
   }
 
@@ -338,7 +346,7 @@ class _RegistroClienteScreenState extends State<RegistroClienteScreen> {
         _coloniasDisponibles = [];
         _coloniaSeleccionada = null;
         _coloniaController.clear();
-        _coloniaManual = false;
+        _coloniaManual = true;
       });
       return;
     }
@@ -352,7 +360,7 @@ class _RegistroClienteScreenState extends State<RegistroClienteScreen> {
       _coloniasDisponibles = colonias;
       _coloniaSeleccionada = colonias.isNotEmpty ? colonias.first : null;
       _coloniaController.text = colonias.isNotEmpty ? colonias.first : '';
-      _coloniaManual = false;
+      _coloniaManual = colonias.isEmpty;
       if (_codigoPostalController.text.trim().isEmpty && cpSugerido.isNotEmpty) {
         _codigoPostalController.text = cpSugerido;
         _ultimoCpConsultado = cpSugerido;
@@ -445,25 +453,32 @@ class _RegistroClienteScreenState extends State<RegistroClienteScreen> {
       password: _passwordController.text,
     );
 
-    final ok = await _clienteService.registrarCliente(request);
+    try {
+      final ok = await _clienteService.registrarCliente(request);
+      if (!mounted) return;
+      setState(() => _isLoading = false);
 
-    if (!mounted) return;
-    setState(() => _isLoading = false);
-
-    if (ok) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            '¡Solicitud de apertura bancaria exitosa! Ya puedes iniciar sesión.',
+      if (ok) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              '¡Solicitud de apertura bancaria exitosa! Ya puedes iniciar sesión con tu correo y contraseña.',
+            ),
+            backgroundColor: _greenOk,
           ),
-          backgroundColor: _greenOk,
-        ),
-      );
-      Navigator.pop(context);
-    } else {
+        );
+        Navigator.pop(context);
+      } else {
+        setState(() {
+          _stepError =
+              'No se pudo completar la solicitud. Verifica tus datos o intenta más tarde.';
+        });
+      }
+    } catch (e) {
+      if (!mounted) return;
       setState(() {
-        _stepError =
-            'No se pudo completar la solicitud. Verifica tus datos o intenta más tarde.';
+        _isLoading = false;
+        _stepError = e.toString().replaceFirst(RegExp(r'^Exception:\s*'), '');
       });
     }
   }
@@ -880,7 +895,6 @@ class _RegistroClienteScreenState extends State<RegistroClienteScreen> {
         ),
         const SizedBox(height: 16),
 
-        // ── C.P. + Estado ────────────────────────────────────────────────────
         Row(
           children: [
             Expanded(
@@ -928,7 +942,6 @@ class _RegistroClienteScreenState extends State<RegistroClienteScreen> {
           ],
         ),
 
-        // Status del CP
         if (_cpStatus.isNotEmpty) ...[
           const SizedBox(height: 4),
           Text(
@@ -941,7 +954,6 @@ class _RegistroClienteScreenState extends State<RegistroClienteScreen> {
         ],
         const SizedBox(height: 14),
 
-        // ── Municipio ────────────────────────────────────────────────────────
         if (!_municipioManual && _municipiosDisponibles.isNotEmpty) ...[
           DropdownButtonFormField<String>(
             key: ValueKey('mun_${_estadoSeleccionado}_$_municipioSeleccionado'),
@@ -983,7 +995,6 @@ class _RegistroClienteScreenState extends State<RegistroClienteScreen> {
         ],
         const SizedBox(height: 14),
 
-        // ── Colonia ──────────────────────────────────────────────────────────
         if (!_coloniaManual && _coloniasDisponibles.isNotEmpty) ...[
           DropdownButtonFormField<String>(
             key: ValueKey('col_${_municipioSeleccionado}_$_coloniaSeleccionada'),
@@ -1010,7 +1021,7 @@ class _RegistroClienteScreenState extends State<RegistroClienteScreen> {
             style: const TextStyle(color: Colors.white),
             decoration: _darkInputDecoration('Colonia *', hint: 'Escribir colonia')
                 .copyWith(
-              suffixIcon: _coloniaManual
+              suffixIcon: _coloniaManual && _coloniasDisponibles.isNotEmpty
                   ? IconButton(
                       icon: const Icon(Icons.list, color: Color(0xFF60A5FA), size: 20),
                       tooltip: 'Volver al selector',
@@ -1025,7 +1036,6 @@ class _RegistroClienteScreenState extends State<RegistroClienteScreen> {
         ],
         const SizedBox(height: 14),
 
-        // ── Calle y Números ──────────────────────────────────────────────────
         Row(
           children: [
             Expanded(
@@ -1056,7 +1066,6 @@ class _RegistroClienteScreenState extends State<RegistroClienteScreen> {
         ),
         const SizedBox(height: 16),
 
-        // ── Contraseña ───────────────────────────────────────────────────────
         TextFormField(
           controller: _passwordController,
           obscureText: _obscurePassword,
@@ -1077,7 +1086,6 @@ class _RegistroClienteScreenState extends State<RegistroClienteScreen> {
         ),
         const SizedBox(height: 12),
 
-        // ── Requisitos de contraseña ─────────────────────────────────────────
         Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
@@ -1114,7 +1122,6 @@ class _RegistroClienteScreenState extends State<RegistroClienteScreen> {
         ),
         const SizedBox(height: 14),
 
-        // ── Confirmar Contraseña ─────────────────────────────────────────────
         TextFormField(
           controller: _confirmPasswordController,
           obscureText: _obscureConfirmPassword,
@@ -1134,7 +1141,6 @@ class _RegistroClienteScreenState extends State<RegistroClienteScreen> {
         ),
         const SizedBox(height: 22),
 
-        // ── Acciones ─────────────────────────────────────────────────────────
         Row(
           children: [
             OutlinedButton(
@@ -1194,7 +1200,6 @@ class _RegistroClienteScreenState extends State<RegistroClienteScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  // Encabezado
                   Container(
                     padding: const EdgeInsets.all(18),
                     decoration: const BoxDecoration(
@@ -1277,10 +1282,8 @@ class _RegistroClienteScreenState extends State<RegistroClienteScreen> {
                     ),
                   ),
 
-                  // Stepper
                   _buildStepper(),
 
-                  // Cuerpo del paso actual
                   Padding(
                     padding: const EdgeInsets.all(20),
                     child: Column(

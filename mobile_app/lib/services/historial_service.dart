@@ -6,42 +6,46 @@ import '../models/gestopago/pago_response.dart';
 
 class HistorialService {
   final ApiClient _apiClient;
-  static const String _keyHistorial = 'historial_compras_exitosas';
+  static const String _keyHistorial = 'historial_movimientos_gestopago';
 
   HistorialService({ApiClient? apiClient})
       : _apiClient = apiClient ?? ApiClient();
 
-  /// Guarda una compra en el historial local persistente
-  /// Solo se deben registrar compras con estado EXITOSA
+  /// Guarda o actualiza un movimiento en la caché local persistente
   Future<void> registrarCompraExitosa(PagoServicioResponse pago) async {
-    if (!pago.isExitosa) return;
+    final comprasList = await _obtenerMovimientosLocales();
 
-    final comprasList = await _obtenerComprasExitosasLocales();
+    final idx = comprasList.indexWhere((c) =>
+        (c.idempotencyKey != null &&
+            pago.idempotencyKey != null &&
+            c.idempotencyKey == pago.idempotencyKey) ||
+        (c.idTransaccion != null &&
+            pago.idTransaccion != null &&
+            c.idTransaccion == pago.idTransaccion));
 
-    // Evitar duplicados por idempotencyKey o idTransaccion
-    final yaExiste = comprasList.any((c) =>
-        (c.idempotencyKey != null && c.idempotencyKey == pago.idempotencyKey) ||
-        (c.idTransaccion != null && c.idTransaccion == pago.idTransaccion));
-
-    if (!yaExiste) {
+    if (idx >= 0) {
+      comprasList[idx] = pago;
+    } else {
       comprasList.insert(0, pago);
-      final prefs = await SharedPreferences.getInstance();
-      final rawList = comprasList.map((c) => c.toJson()).toList();
-      await prefs.setString(_keyHistorial, jsonEncode(rawList));
     }
+
+    final prefs = await SharedPreferences.getInstance();
+    final rawList = comprasList.map((c) => c.toJson()).toList();
+    await prefs.setString(_keyHistorial, jsonEncode(rawList));
   }
 
-  /// Consulta y devuelve **únicamente las compras exitosas** consultando al backend
-  /// y haciendo fallback a caché local si ocurre un error de conexión
-  Future<List<PagoServicioResponse>> obtenerComprasExitosas({
+  /// Consulta los movimientos desde el backend (incluye EXITOSA y FALLIDA/RECHAZADA)
+  /// y hace fallback a caché local si ocurre un error de conexión.
+  Future<List<PagoServicioResponse>> obtenerMovimientos({
     int? clienteId,
     String? numeroCuenta,
   }) async {
     try {
       final body = <String, dynamic>{
-        'soloExitosas': true,
-        if (clienteId != null) 'clienteId': clienteId,
-        if (numeroCuenta != null && numeroCuenta.isNotEmpty) 'numeroCuenta': numeroCuenta,
+        'soloExitosas': false,
+        if (clienteId != null && clienteId > 0) 'clienteId': clienteId,
+        if (numeroCuenta != null && numeroCuenta.isNotEmpty)
+          'numeroCuenta': numeroCuenta,
       };
 
       final response = await _apiClient.post(
@@ -50,13 +54,27 @@ class HistorialService {
         requiresAuth: true,
       );
 
+      List<dynamic>? rawItems;
       if (response is List) {
-        final list = response
-            .map((item) => PagoServicioResponse.fromJson(item as Map<String, dynamic>))
-            .where((pago) => pago.isExitosa)
+        rawItems = response;
+      } else if (response is Map<String, dynamic>) {
+        final posibleLista = response['movimientos'] ??
+            response['historial'] ??
+            response['transacciones'] ??
+            response['content'] ??
+            response['data'];
+        if (posibleLista is List) {
+          rawItems = posibleLista;
+        }
+      }
+
+      if (rawItems != null) {
+        final list = rawItems
+            .where((item) => item is Map)
+            .map((item) =>
+                PagoServicioResponse.fromJson(Map<String, dynamic>.from(item as Map)))
             .toList();
 
-        // Actualizar caché local
         final prefs = await SharedPreferences.getInstance();
         final rawList = list.map((c) => c.toJson()).toList();
         await prefs.setString(_keyHistorial, jsonEncode(rawList));
@@ -64,14 +82,25 @@ class HistorialService {
         return list;
       }
     } catch (_) {
-      // Fallback a caché local persistente ante falta de red o error temporal
+      // Fallback a caché local ante falta de red o error temporal
     }
 
-    return _obtenerComprasExitosasLocales();
+    return _obtenerMovimientosLocales();
   }
 
-  /// Lee el historial almacenado localmente en SharedPreferences
-  Future<List<PagoServicioResponse>> _obtenerComprasExitosasLocales() async {
+  /// Mantiene compatibilidad si algún código llama a obtenerComprasExitosas
+  Future<List<PagoServicioResponse>> obtenerComprasExitosas({
+    int? clienteId,
+    String? numeroCuenta,
+  }) async {
+    final todos = await obtenerMovimientos(
+      clienteId: clienteId,
+      numeroCuenta: numeroCuenta,
+    );
+    return todos.where((p) => p.isExitosa).toList();
+  }
+
+  Future<List<PagoServicioResponse>> _obtenerMovimientosLocales() async {
     final prefs = await SharedPreferences.getInstance();
     final rawString = prefs.getString(_keyHistorial);
 
@@ -83,8 +112,9 @@ class HistorialService {
       final decoded = jsonDecode(rawString);
       if (decoded is List) {
         return decoded
-            .map((item) => PagoServicioResponse.fromJson(item as Map<String, dynamic>))
-            .where((pago) => pago.isExitosa) // Filtro estricto: solo EXITOSAS
+            .where((item) => item is Map)
+            .map((item) =>
+                PagoServicioResponse.fromJson(Map<String, dynamic>.from(item as Map)))
             .toList();
       }
     } catch (_) {
@@ -93,7 +123,6 @@ class HistorialService {
     return [];
   }
 
-  /// Limpia el historial (al cerrar sesión o por mantenimiento)
   Future<void> limpiarHistorial() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_keyHistorial);
