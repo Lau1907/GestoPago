@@ -54,13 +54,14 @@ class PagoProvider extends ChangeNotifier {
     required double monto,
     required String referencia,
     String? digitoVerificador,
+    required String pin,
   }) async {
     _estado = EstadoPago.procesando;
     _errorMessage = null;
     notifyListeners();
 
-    // Clave de idempotencia única por intento para evitar duplicados
-    final idempotencyKey = _currentIdempotencyKey ?? IdGenerator.generateIdempotencyKey();
+    final idempotencyKey =
+        _currentIdempotencyKey ?? IdGenerator.generateIdempotencyKey();
     _currentIdempotencyKey = idempotencyKey;
 
     try {
@@ -71,24 +72,20 @@ class PagoProvider extends ChangeNotifier {
         monto: monto,
         referencia: referencia,
         digitoVerificador: digitoVerificador,
+        pin: pin,
         customIdempotencyKey: idempotencyKey,
       );
 
       _ultimoComprobante = response;
 
-      // 1. COMPRA EXITOSA
       if (response.isExitosa) {
         _estado = EstadoPago.exitoso;
         await _historialService.registrarCompraExitosa(response);
-      }
-      // 2. COMPRA PENDIENTE (proveedor externo en revisión)
-      else if (response.isPendiente) {
+      } else if (response.isPendiente) {
         _estado = EstadoPago.pendienteRevision;
         _errorMessage = response.mensajeGestoPago ??
             'La transacción se encuentra en estado de verificación con el proveedor externo.';
-      }
-      // 3. COMPRA RECHAZADA (GestoPago devolvió estatus FALLIDA)
-      else {
+      } else {
         _estado = EstadoPago.rechazado;
         _errorMessage = response.mensajeGestoPago ??
             'La transacción fue rechazada por el proveedor del servicio.';
@@ -97,39 +94,32 @@ class PagoProvider extends ChangeNotifier {
       notifyListeners();
       return response;
     } on UnauthorizedSessionException catch (e) {
-      // CONTROL DE SESIÓN ÚNICA: La sesión fue cerrada en otro dispositivo
-      // Limpiar cualquier estado previo y re-lanzar para que la UI cierre el modal y no ofrezca reintentos
       _estado = EstadoPago.inicial;
       _errorMessage = e.message;
       _ultimoComprobante = null;
       notifyListeners();
       rethrow;
     } on ValidationException catch (e) {
-      // 3. COMPRA RECHAZADA (HTTP 400/404/409/422: saldo insuficiente, cuenta no válida, etc.)
       _estado = EstadoPago.rechazado;
       _errorMessage = e.message;
       notifyListeners();
       return null;
     } on ServerException catch (e) {
-      // Si el error del servidor es un timeout 504 o revisión de GestoPago -> COMPRA PENDIENTE
       if (e.isPendingReview) {
         _estado = EstadoPago.pendienteRevision;
         _errorMessage = e.message;
       } else {
-        // Error 500 u otro fallo de servidor -> COMPRA RECHAZADA
         _estado = EstadoPago.rechazado;
         _errorMessage = e.message;
       }
       notifyListeners();
       return null;
     } on NetworkException catch (e) {
-      // 4. ERROR DE COMUNICACIÓN (sin conexión, backend apagado o timeout de red)
       _estado = EstadoPago.errorConexion;
       _errorMessage = e.message;
       notifyListeners();
       return null;
     } catch (e) {
-      // Fallback genérico para errores imprevistos
       _estado = EstadoPago.errorConexion;
       _errorMessage = e.toString().replaceAll('Exception: ', '');
       notifyListeners();
@@ -145,7 +135,8 @@ class PagoProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final response = await _pagoService.consultarTransaccion(_currentIdempotencyKey!);
+      final response =
+          await _pagoService.consultarTransaccion(_currentIdempotencyKey!);
       _ultimoComprobante = response;
 
       if (response.isExitosa) {

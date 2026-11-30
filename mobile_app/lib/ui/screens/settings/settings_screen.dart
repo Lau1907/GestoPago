@@ -7,9 +7,19 @@ import '../../../providers/auth_provider.dart';
 import '../../../providers/config_provider.dart';
 import '../../../providers/historial_provider.dart';
 import '../../widgets/custom_button.dart';
+import '../../widgets/seguridad_cuenta_sheet.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
+
+  void _abrirSeguridadCuenta(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => const SeguridadCuentaSheet(),
+    );
+  }
 
   void _dialogoCambiarUrl(BuildContext context) {
     final configProvider = context.read<ConfigProvider>();
@@ -34,7 +44,7 @@ class SettingsScreen extends StatelessWidget {
                 style: const TextStyle(color: AppTheme.textPrimary),
                 decoration: const InputDecoration(
                   labelText: 'Base URL Backend',
-                  hintText: 'http://127.0.0.1:8080',
+                  hintText: 'http://192.168.0.102:8080',
                 ),
               ),
               const SizedBox(height: 12),
@@ -43,16 +53,16 @@ class SettingsScreen extends StatelessWidget {
                 runSpacing: 6,
                 children: [
                   OutlinedButton(
-                    onPressed: () => controller.text = AppConfig.defaultLoopbackUrl,
-                    child: const Text('127.0.0.1:8080', style: TextStyle(fontSize: 11)),
+                    onPressed: () => controller.text = 'http://192.168.0.102:8080',
+                    child: const Text('192.168.0.102:8080', style: TextStyle(fontSize: 11)),
                   ),
                   OutlinedButton(
                     onPressed: () => controller.text = AppConfig.defaultAndroidEmulatorUrl,
                     child: const Text('10.0.2.2 (Emulador)', style: TextStyle(fontSize: 11)),
                   ),
                   OutlinedButton(
-                    onPressed: () => controller.text = AppConfig.defaultLocalhostUrl,
-                    child: const Text('localhost:8080', style: TextStyle(fontSize: 11)),
+                    onPressed: () => controller.text = AppConfig.defaultLoopbackUrl,
+                    child: const Text('127.0.0.1:8080', style: TextStyle(fontSize: 11)),
                   ),
                 ],
               ),
@@ -70,8 +80,9 @@ class SettingsScreen extends StatelessWidget {
             child: const Text('Cancelar'),
           ),
           ElevatedButton(
-            onPressed: () {
-              configProvider.updateBaseUrl(controller.text.trim());
+            onPressed: () async {
+              await configProvider.updateBaseUrl(controller.text.trim());
+              if (!ctx.mounted) return;
               Navigator.pop(ctx);
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(content: Text('URL actualizada a: ${controller.text.trim()}')),
@@ -145,6 +156,8 @@ class SettingsScreen extends StatelessWidget {
     final authProvider = context.watch<AuthProvider>();
     final configProvider = context.watch<ConfigProvider>();
     final cliente = authProvider.cliente;
+    final cuentaActiva = authProvider.cuentaSeleccionada;
+    final bloqueada = cuentaActiva?.isBloqueada ?? false;
 
     return Scaffold(
       backgroundColor: AppTheme.surface,
@@ -207,6 +220,30 @@ class SettingsScreen extends StatelessWidget {
             ),
           ),
 
+          // ── Seguridad de Tarjeta y NIP ─────────────────────────────────────
+          _sectionTitle('Seguridad de Cuenta y Tarjeta'),
+          _darkCard(
+            child: ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+              leading: Icon(
+                bloqueada ? Icons.lock_outline_rounded : Icons.security_rounded,
+                color: bloqueada ? AppTheme.danger : AppTheme.accent,
+              ),
+              title: const Text(
+                'Administrar Tarjeta y NIP',
+                style: TextStyle(color: AppTheme.textPrimary, fontWeight: FontWeight.w700),
+              ),
+              subtitle: Text(
+                cuentaActiva != null
+                    ? 'Cuenta ${Formatters.maskAccount(cuentaActiva.numeroCuenta)} • ${bloqueada ? 'BLOQUEADA' : 'ACTIVA'}'
+                    : 'Bloqueo temporal y cambio de NIP de 4 dígitos',
+                style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+              ),
+              trailing: const Icon(Icons.chevron_right, color: AppTheme.textSecondary),
+              onTap: () => _abrirSeguridadCuenta(context),
+            ),
+          ),
+
           // ── Cuentas bancarias ──────────────────────────────────────────────
           _sectionTitle('Cuentas Bancarias Disponibles'),
           if (authProvider.cuentas.isEmpty)
@@ -223,6 +260,7 @@ class SettingsScreen extends StatelessWidget {
             ...authProvider.cuentas.map((cta) {
               final isSelected =
                   authProvider.cuentaSeleccionada?.numeroCuenta == cta.numeroCuenta;
+              final ctaBloqueada = cta.isBloqueada;
               return Container(
                 margin: const EdgeInsets.only(bottom: 8),
                 decoration: BoxDecoration(
@@ -243,12 +281,17 @@ class SettingsScreen extends StatelessWidget {
                   ),
                   title: Text(
                     Formatters.maskAccount(cta.numeroCuenta),
-                    style: TextStyle(
+                    style: const TextStyle(
                       fontWeight: FontWeight.w700,
-                      color: isSelected ? AppTheme.textPrimary : AppTheme.textPrimary,
+                      color: AppTheme.textPrimary,
                     ),
                   ),
-                  subtitle: Text('Estatus: ${cta.estatus}'),
+                  subtitle: Text(
+                    'Estatus: ${ctaBloqueada ? 'BLOQUEADA' : cta.estatus}',
+                    style: TextStyle(
+                      color: ctaBloqueada ? AppTheme.danger : AppTheme.textSecondary,
+                    ),
+                  ),
                   trailing: Text(
                     Formatters.formatCurrency(cta.saldo),
                     style: const TextStyle(
@@ -268,8 +311,10 @@ class SettingsScreen extends StatelessWidget {
             child: ListTile(
               contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
               leading: const Icon(Icons.dns_outlined, color: AppTheme.primaryLight),
-              title: const Text('URL del Servidor Spring Boot',
-                  style: TextStyle(color: AppTheme.textPrimary)),
+              title: const Text(
+                'URL del Servidor Spring Boot',
+                style: TextStyle(color: AppTheme.textPrimary),
+              ),
               subtitle: Text(
                 configProvider.currentBaseUrl,
                 maxLines: 1,

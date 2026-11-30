@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../../config/app_theme.dart';
 import '../../../core/utils/formatters.dart';
@@ -33,6 +35,10 @@ class ConfirmacionPagoDialog extends StatefulWidget {
 }
 
 class _ConfirmacionPagoDialogState extends State<ConfirmacionPagoDialog> {
+  final _pinController = TextEditingController();
+  bool _verPin = false;
+  String? _errorLocal;
+
   @override
   void initState() {
     super.initState();
@@ -41,38 +47,93 @@ class _ConfirmacionPagoDialogState extends State<ConfirmacionPagoDialog> {
     });
   }
 
-  void _onConfirmarPago() async {
+  @override
+  void dispose() {
+    _pinController.dispose();
+    super.dispose();
+  }
+
+  String _limpiarMensajeError(String? raw, {required String fallback}) {
+    if (raw == null || raw.trim().isEmpty) return fallback;
+    var msg = raw.trim();
+    msg = msg.replaceFirst(RegExp(r'^Exception:\s*', caseSensitive: false), '');
+
+    if (msg.startsWith('{') && msg.endsWith('}')) {
+      try {
+        final decoded = jsonDecode(msg);
+        if (decoded is Map<String, dynamic>) {
+          final extracted = decoded['mensajeGestoPago'] ??
+              decoded['mensaje'] ??
+              decoded['message'] ??
+              decoded['error'] ??
+              decoded['detalle'];
+          if (extracted != null && extracted.toString().trim().isNotEmpty) {
+            msg = extracted.toString().trim();
+          }
+        }
+      } catch (_) {}
+    }
+
+    if (msg.contains('SocketException') || msg.contains('ClientException')) {
+      return 'No se pudo establecer comunicación con el servidor. Verifica tu conexión o la URL del backend.';
+    }
+    if (msg.contains('TimeoutException')) {
+      return 'El servidor tardó demasiado en responder. Verifica el estado en Movimientos antes de reintentar.';
+    }
+
+    return msg;
+  }
+
+  Future<void> _onConfirmarPago() async {
     final authProvider = context.read<AuthProvider>();
     if (!authProvider.isAuthenticated) {
       Navigator.pop(context);
       return;
     }
 
+    final cuentaActual = authProvider.cuentaSeleccionada ?? widget.cuenta;
+    if (cuentaActual.isBloqueada) {
+      setState(() {
+        _errorLocal =
+            'Tu tarjeta está bloqueada temporalmente. Actívala desde Seguridad de Cuenta para autorizar pagos.';
+      });
+      return;
+    }
+
+    final pin = _pinController.text.trim();
+    if (!RegExp(r'^\d{4}$').hasMatch(pin)) {
+      setState(() {
+        _errorLocal = 'Ingresa tu NIP/PIN de seguridad de 4 dígitos para autorizar.';
+      });
+      return;
+    }
+
+    setState(() => _errorLocal = null);
+
     final pagoProvider = context.read<PagoProvider>();
     try {
       final response = await pagoProvider.ejecutarPago(
         clienteId: widget.clienteId,
-        numeroCuenta: widget.cuenta.numeroCuenta,
+        numeroCuenta: cuentaActual.numeroCuenta,
         idProducto: widget.producto.idProducto,
         monto: widget.monto,
         referencia: widget.referencia,
         digitoVerificador: widget.digitoVerificador,
+        pin: pin,
       );
 
       if (!mounted) return;
 
-      // ESTADO 1 o 3: COMPRA EXITOSA o RECHAZADA POR PROVEEDOR -> Navegar a ticket/comprobante
       if (response != null &&
           (pagoProvider.estado == EstadoPago.exitoso ||
               pagoProvider.estado == EstadoPago.rechazado)) {
-        if (pagoProvider.estado == EstadoPago.exitoso) {
-          // Actualizar cuentas en AuthProvider (saldo debitado)
-          context.read<AuthProvider>().cargarDatosClienteYCuentas();
-          // Recargar historial exclusivo de exitosas
-          context.read<HistorialProvider>().cargarHistorial();
-        }
+        authProvider.cargarDatosClienteYCuentas();
+        context.read<HistorialProvider>().cargarHistorial(
+              clienteId: authProvider.clienteId,
+              numeroCuenta: cuentaActual.numeroCuenta,
+            );
 
-        Navigator.pop(context); // Cerrar diálogo
+        Navigator.pop(context);
         Navigator.push(
           context,
           MaterialPageRoute(
@@ -80,16 +141,14 @@ class _ConfirmacionPagoDialogState extends State<ConfirmacionPagoDialog> {
           ),
         );
       }
-    } catch (e) {
+    } catch (_) {
       if (!mounted) return;
-      // Si ocurrió un 401 / UnauthorizedSessionException, cerrar el diálogo de inmediato
-      // sin permitir continuar ni mostrar botón de "Reintentar"
-      Navigator.pop(context);
+      if (!context.read<AuthProvider>().isAuthenticated) {
+        Navigator.pop(context);
+      }
     }
   }
 
-  /// Construye cada fila del detalle evitando el desbordamiento horizontal (Right Overflow)
-  /// mediante SizedBox acotado para etiqueta y Expanded con wrap controlado para valores largos.
   Widget _buildDetalleFila(String etiqueta, String valor, {bool isHighlight = false}) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
@@ -97,7 +156,7 @@ class _ConfirmacionPagoDialogState extends State<ConfirmacionPagoDialog> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
-            width: 100,
+            width: 105,
             child: Text(
               etiqueta,
               style: const TextStyle(
@@ -126,10 +185,74 @@ class _ConfirmacionPagoDialogState extends State<ConfirmacionPagoDialog> {
     );
   }
 
+  Widget _buildAlertaBonita({
+    required IconData icon,
+    required String titulo,
+    required String mensaje,
+    required Color accentColor,
+    required Color textColor,
+    Widget? footerAction,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: accentColor.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: accentColor.withValues(alpha: 0.4)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: accentColor.withValues(alpha: 0.2),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Icon(icon, color: accentColor, size: 18),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      titulo,
+                      style: TextStyle(
+                        color: accentColor,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 13,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      mensaje,
+                      style: TextStyle(
+                        color: textColor,
+                        fontSize: 12,
+                        height: 1.38,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (footerAction != null) ...[
+            const SizedBox(height: 10),
+            footerAction,
+          ],
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final authProvider = context.watch<AuthProvider>();
-    // Si la sesión fue invalidada o el usuario no está autenticado, cerrar de inmediato el diálogo
     if (!authProvider.isAuthenticated) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && Navigator.canPop(context)) {
@@ -162,13 +285,21 @@ class _ConfirmacionPagoDialogState extends State<ConfirmacionPagoDialog> {
               borderRadius: BorderRadius.circular(8),
               border: Border.all(color: AppTheme.primary.withValues(alpha: 0.3)),
             ),
-            child: const Icon(Icons.shopping_bag_outlined, color: AppTheme.primaryLight, size: 22),
+            child: const Icon(
+              Icons.shopping_bag_outlined,
+              color: AppTheme.primaryLight,
+              size: 22,
+            ),
           ),
           const SizedBox(width: 10),
           const Expanded(
             child: Text(
               'Confirmar Compra',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppTheme.textPrimary),
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+                color: AppTheme.textPrimary,
+              ),
               overflow: TextOverflow.ellipsis,
             ),
           ),
@@ -180,12 +311,11 @@ class _ConfirmacionPagoDialogState extends State<ConfirmacionPagoDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const Text(
-              'Revise cuidadosamente los detalles de la transacción antes de autorizar el débito:',
+              'Revise los detalles y capture su NIP de seguridad para autorizar el débito:',
               style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
             ),
             const SizedBox(height: 12),
 
-            // Tarjeta de detalles de la transacción
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
@@ -198,9 +328,13 @@ class _ConfirmacionPagoDialogState extends State<ConfirmacionPagoDialog> {
                   _buildDetalleFila('Servicio', widget.producto.servicio),
                   _buildDetalleFila('Producto', widget.producto.producto),
                   _buildDetalleFila('Referencia', widget.referencia),
-                  if (widget.digitoVerificador != null && widget.digitoVerificador!.isNotEmpty)
+                  if (widget.digitoVerificador != null &&
+                      widget.digitoVerificador!.isNotEmpty)
                     _buildDetalleFila('Dígito Verif.', widget.digitoVerificador!),
-                  _buildDetalleFila('Cuenta Origen', Formatters.maskAccount(widget.cuenta.numeroCuenta)),
+                  _buildDetalleFila(
+                    'Cuenta Origen',
+                    Formatters.maskAccount(widget.cuenta.numeroCuenta),
+                  ),
                   const Divider(height: 16, color: AppTheme.borderColor),
                   _buildDetalleFila(
                     'Importe a Debitar',
@@ -210,9 +344,41 @@ class _ConfirmacionPagoDialogState extends State<ConfirmacionPagoDialog> {
                 ],
               ),
             ),
+            const SizedBox(height: 12),
+
+            TextField(
+              controller: _pinController,
+              obscureText: !_verPin,
+              enabled: !pagoProvider.isProcesando,
+              keyboardType: TextInputType.number,
+              inputFormatters: [
+                FilteringTextInputFormatter.digitsOnly,
+                LengthLimitingTextInputFormatter(4),
+              ],
+              style: const TextStyle(
+                color: AppTheme.textPrimary,
+                letterSpacing: 6,
+                fontWeight: FontWeight.bold,
+              ),
+              decoration: InputDecoration(
+                labelText: 'NIP / PIN de Seguridad (4 dígitos)',
+                hintText: '••••',
+                prefixIcon: const Icon(
+                  Icons.lock_outline,
+                  color: AppTheme.primaryLight,
+                  size: 20,
+                ),
+                suffixIcon: IconButton(
+                  icon: Icon(
+                    _verPin ? Icons.visibility_off : Icons.visibility,
+                    color: AppTheme.textSecondary,
+                  ),
+                  onPressed: () => setState(() => _verPin = !_verPin),
+                ),
+              ),
+            ),
             const SizedBox(height: 8),
 
-            // Clave de Idempotencia generada
             if (pagoProvider.currentIdempotencyKey != null)
               Text(
                 'Clave Idempotencia: ${pagoProvider.currentIdempotencyKey}',
@@ -224,17 +390,20 @@ class _ConfirmacionPagoDialogState extends State<ConfirmacionPagoDialog> {
 
             const SizedBox(height: 12),
 
-            // =========================================================================
-            // MANEJO EXPLÍCITO DE LOS 4 ESTADOS DE COMPRA
-            // =========================================================================
-
-            // ESTADO: PROCESANDO
-            if (pagoProvider.estado == EstadoPago.procesando) ...[
+            if (_errorLocal != null) ...[
+              _buildAlertaBonita(
+                icon: Icons.warning_amber_rounded,
+                titulo: 'Validación Requerida',
+                mensaje: _errorLocal!,
+                accentColor: AppTheme.warning,
+                textColor: const Color(0xFFFDE68A),
+              ),
+            ] else if (pagoProvider.estado == EstadoPago.procesando) ...[
               Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
                   color: AppTheme.primary.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(12),
                   border: Border.all(color: AppTheme.primary.withValues(alpha: 0.35)),
                 ),
                 child: const Row(
@@ -242,143 +411,74 @@ class _ConfirmacionPagoDialogState extends State<ConfirmacionPagoDialog> {
                     SizedBox(
                       width: 20,
                       height: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2.2, color: AppTheme.primaryLight),
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.2,
+                        color: AppTheme.primaryLight,
+                      ),
                     ),
                     SizedBox(width: 12),
                     Expanded(
                       child: Text(
-                        'Conectando con GestoPago y debitando cuenta bancaria...',
-                        style: TextStyle(fontSize: 12, color: AppTheme.primaryLight, fontWeight: FontWeight.w500),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ]
-            // ESTADO 2: COMPRA RECHAZADA (Saldo insuficiente, validación o rechazo externo)
-            else if (pagoProvider.estado == EstadoPago.rechazado) ...[
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: AppTheme.danger.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: AppTheme.danger.withValues(alpha: 0.35)),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Row(
-                      children: [
-                        Icon(Icons.cancel_outlined, color: AppTheme.danger, size: 20),
-                        SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            'Compra Rechazada',
-                            style: TextStyle(
-                              color: AppTheme.danger,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 13,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      pagoProvider.errorMessage ??
-                          'La transacción no pudo completarse. Verifique fondos en la cuenta o los datos ingresados.',
-                      style: const TextStyle(color: Color(0xFFFCA5A5), fontSize: 12, height: 1.3),
-                    ),
-                  ],
-                ),
-              ),
-            ]
-            // ESTADO 3: COMPRA PENDIENTE / TIMEOUT EN REVISIÓN (HTTP 504 o revisión de GestoPago)
-            else if (pagoProvider.estado == EstadoPago.pendienteRevision) ...[
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: AppTheme.warning.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: AppTheme.warning.withValues(alpha: 0.4)),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Row(
-                      children: [
-                        Icon(Icons.pending_actions_outlined, color: AppTheme.warning, size: 20),
-                        SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            'Compra en Revisión / Pendiente',
-                            style: TextStyle(
-                              color: AppTheme.warning,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 13,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      pagoProvider.errorMessage ??
-                          'El proveedor no respondió a tiempo. Para su seguridad no se reintentó el cobro para evitar duplicidad.',
-                      style: const TextStyle(fontSize: 12, color: Color(0xFFFCD34D), height: 1.3),
-                    ),
-                    const SizedBox(height: 10),
-                    Center(
-                      child: OutlinedButton.icon(
-                        onPressed: () => pagoProvider.reconsultarTransaccion(),
-                        icon: const Icon(Icons.sync, size: 16),
-                        label: const Text('Reconsultar Estado en Servidor', style: TextStyle(fontSize: 12)),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: const Color(0xFFFCD34D),
-                          side: BorderSide(color: AppTheme.warning.withValues(alpha: 0.6)),
+                        'Conectando con GestoPago y validando operación...',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: AppTheme.primaryLight,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
                   ],
                 ),
               ),
-            ]
-            // ESTADO 4: ERROR DE COMUNICACIÓN (Sin conexión de red, timeout o backend inalcanzable)
-            else if (pagoProvider.estado == EstadoPago.errorConexion) ...[
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: AppTheme.inputBg,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: AppTheme.borderSubtle),
+            ] else if (pagoProvider.estado == EstadoPago.rechazado) ...[
+              _buildAlertaBonita(
+                icon: Icons.cancel_outlined,
+                titulo: 'Operación Rechazada',
+                mensaje: _limpiarMensajeError(
+                  pagoProvider.errorMessage,
+                  fallback:
+                      'La operación fue rechazada por el proveedor. No se aplicó ningún cargo a su cuenta.',
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Row(
-                      children: [
-                        Icon(Icons.wifi_off_outlined, color: AppTheme.textSecondary, size: 20),
-                        SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            'Error de Comunicación',
-                            style: TextStyle(
-                              color: AppTheme.textPrimary,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 13,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      pagoProvider.errorMessage ??
-                          'No se pudo conectar con el backend de Spring Boot. Verifique que el servicio esté encendido y la URL accesible.',
-                      style: const TextStyle(color: AppTheme.textSecondary, fontSize: 12, height: 1.3),
-                    ),
-                  ],
+                accentColor: AppTheme.danger,
+                textColor: const Color(0xFFFECACA),
+              ),
+            ] else if (pagoProvider.estado == EstadoPago.pendienteRevision) ...[
+              _buildAlertaBonita(
+                icon: Icons.pending_actions_outlined,
+                titulo: 'Operación en Revisión',
+                mensaje: _limpiarMensajeError(
+                  pagoProvider.errorMessage,
+                  fallback:
+                      'El proveedor no respondió a tiempo. Para su seguridad no se reintentó el cobro para evitar duplicidad.',
                 ),
+                accentColor: AppTheme.warning,
+                textColor: const Color(0xFFFDE68A),
+                footerAction: Center(
+                  child: OutlinedButton.icon(
+                    onPressed: () => pagoProvider.reconsultarTransaccion(),
+                    icon: const Icon(Icons.sync, size: 16),
+                    label: const Text(
+                      'Reconsultar Estado',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xFFFDE68A),
+                      side: BorderSide(color: AppTheme.warning.withValues(alpha: 0.6)),
+                    ),
+                  ),
+                ),
+              ),
+            ] else if (pagoProvider.estado == EstadoPago.errorConexion) ...[
+              _buildAlertaBonita(
+                icon: Icons.wifi_off_outlined,
+                titulo: 'Sin Comunicación con el Servidor',
+                mensaje: _limpiarMensajeError(
+                  pagoProvider.errorMessage,
+                  fallback:
+                      'No se pudo conectar con el servidor. Verifica tu red o la URL configurada.',
+                ),
+                accentColor: AppTheme.warning,
+                textColor: const Color(0xFFFDE68A),
               ),
             ],
           ],

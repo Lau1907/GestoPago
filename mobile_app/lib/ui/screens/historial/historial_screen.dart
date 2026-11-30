@@ -26,9 +26,9 @@ class _HistorialScreenState extends State<HistorialScreen> {
   void _recargar() {
     final auth = context.read<AuthProvider>();
     context.read<HistorialProvider>().cargarHistorial(
-      clienteId: auth.clienteId,
-      numeroCuenta: auth.cuentaSeleccionada?.numeroCuenta,
-    );
+          clienteId: auth.clienteId,
+          numeroCuenta: auth.cuentaSeleccionada?.numeroCuenta,
+        );
   }
 
   void _verComprobante(PagoServicioResponse pago) {
@@ -41,36 +41,28 @@ class _HistorialScreenState extends State<HistorialScreen> {
   @override
   Widget build(BuildContext context) {
     final historialProvider = context.watch<HistorialProvider>();
-    final listaExitosas = historialProvider.comprasExitosas;
+    final movimientos = historialProvider.movimientos;
 
     return Scaffold(
       backgroundColor: AppTheme.surface,
-      appBar: AppBar(
-        title: const Text('Historial de Compras'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            tooltip: 'Actualizar',
-            onPressed: _recargar,
-          ),
-        ],
-      ),
       body: RefreshIndicator(
         color: AppTheme.primary,
         backgroundColor: AppTheme.cardBg,
         onRefresh: () async => _recargar(),
         child: Builder(
           builder: (context) {
-            if (historialProvider.isLoading && listaExitosas.isEmpty) {
-              return const Center(child: CircularProgressIndicator(color: AppTheme.primary));
+            if (historialProvider.isLoading && movimientos.isEmpty) {
+              return const Center(
+                child: CircularProgressIndicator(color: AppTheme.primary),
+              );
             }
 
-            if (listaExitosas.isEmpty) {
+            if (movimientos.isEmpty) {
               return EmptyStateView(
                 icon: Icons.receipt_long_outlined,
-                title: 'Sin compras exitosas',
+                title: 'Sin movimientos registrados',
                 message:
-                    'Aquí se mostrarán únicamente las compras y pagos completados exitosamente.',
+                    'Aquí aparecerán tus compras y transacciones con su comprobante.',
                 actionText: 'Actualizar',
                 onAction: _recargar,
               );
@@ -78,16 +70,25 @@ class _HistorialScreenState extends State<HistorialScreen> {
 
             return ListView.separated(
               padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
-              itemCount: listaExitosas.length,
+              itemCount: movimientos.length,
               separatorBuilder: (_, __) => const SizedBox(height: 8),
               itemBuilder: (context, index) {
-                final pago = listaExitosas[index];
+                final pago = movimientos[index];
+                final bool esExitosa = pago.isExitosa;
+                final bool esRechazada = pago.isRechazada;
+                final String estadoBadge = esRechazada
+                    ? 'RECHAZADA'
+                    : (pago.estado ?? 'EXITOSA');
 
                 return Container(
                   decoration: BoxDecoration(
                     color: AppTheme.cardBg,
                     borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: AppTheme.borderColor),
+                    border: Border.all(
+                      color: esRechazada
+                          ? AppTheme.danger.withValues(alpha: 0.45)
+                          : AppTheme.borderColor,
+                    ),
                   ),
                   child: InkWell(
                     borderRadius: BorderRadius.circular(14),
@@ -97,13 +98,12 @@ class _HistorialScreenState extends State<HistorialScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          // Cabecera
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
                               Expanded(
                                 child: Text(
-                                  pago.producto ?? 'Servicio Pagado',
+                                  pago.producto ?? 'Servicio GestoPago',
                                   style: const TextStyle(
                                     fontWeight: FontWeight.w700,
                                     fontSize: 15,
@@ -114,13 +114,12 @@ class _HistorialScreenState extends State<HistorialScreen> {
                                 ),
                               ),
                               const SizedBox(width: 8),
-                              const StatusBadge(estado: 'EXITOSA'),
+                              StatusBadge(estado: estadoBadge),
                             ],
                           ),
                           const SizedBox(height: 4),
-
                           Text(
-                            pago.servicio ?? 'GestoPago',
+                            'Folio: ${pago.folioGestoPago ?? (pago.idTransaccion != null ? '#${pago.idTransaccion}' : 'N/A')} • ${pago.servicio ?? 'GestoPago'}',
                             style: const TextStyle(
                               fontSize: 12,
                               color: AppTheme.textSecondary,
@@ -128,10 +127,21 @@ class _HistorialScreenState extends State<HistorialScreen> {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
-
-                          const Divider(height: 16),
-
-                          // Detalles
+                          if (esRechazada &&
+                              pago.mensajeGestoPago != null &&
+                              pago.mensajeGestoPago!.trim().isNotEmpty) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              pago.mensajeGestoPago!,
+                              style: const TextStyle(
+                                fontSize: 11,
+                                color: AppTheme.danger,
+                              ),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
+                          const Divider(height: 16, color: AppTheme.borderColor),
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             crossAxisAlignment: CrossAxisAlignment.center,
@@ -140,17 +150,6 @@ class _HistorialScreenState extends State<HistorialScreen> {
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Text(
-                                      'Folio: ${pago.folioGestoPago ?? 'GP-${pago.idTransaccion ?? 'N/A'}'}',
-                                      style: const TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w600,
-                                        color: AppTheme.primaryLight,
-                                      ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                    const SizedBox(height: 2),
                                     Text(
                                       'Ref: ${pago.referencia ?? '-'}',
                                       style: const TextStyle(
@@ -177,30 +176,48 @@ class _HistorialScreenState extends State<HistorialScreen> {
                                 children: [
                                   Text(
                                     Formatters.formatCurrency(pago.monto),
-                                    style: const TextStyle(
-                                      fontSize: 18,
+                                    style: TextStyle(
+                                      fontSize: 17,
                                       fontWeight: FontWeight.w900,
-                                      color: AppTheme.accent,
+                                      decoration: esRechazada
+                                          ? TextDecoration.lineThrough
+                                          : null,
+                                      color: esExitosa
+                                          ? AppTheme.accent
+                                          : AppTheme.danger,
                                     ),
                                   ),
-                                  const SizedBox(height: 4),
-                                  const Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Text(
-                                        'Ver Ticket',
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          color: AppTheme.primaryLight,
-                                          fontWeight: FontWeight.w600,
-                                        ),
+                                  const SizedBox(height: 6),
+                                  OutlinedButton.icon(
+                                    onPressed: () => _verComprobante(pago),
+                                    style: OutlinedButton.styleFrom(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 4,
                                       ),
-                                      Icon(
-                                        Icons.chevron_right,
-                                        size: 16,
-                                        color: AppTheme.primaryLight,
+                                      minimumSize: Size.zero,
+                                      tapTargetSize:
+                                          MaterialTapTargetSize.shrinkWrap,
+                                      side: const BorderSide(
+                                        color: AppTheme.borderColor,
                                       ),
-                                    ],
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                    ),
+                                    icon: const Icon(
+                                      Icons.receipt_long_outlined,
+                                      size: 14,
+                                      color: AppTheme.primaryLight,
+                                    ),
+                                    label: const Text(
+                                      'Ticket',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppTheme.textPrimary,
+                                      ),
+                                    ),
                                   ),
                                 ],
                               ),

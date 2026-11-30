@@ -15,12 +15,26 @@ class ResultadoPostal {
 }
 
 /// Servicio de autocompletado de domicilio para México
-/// Busca primero en catálogo local, luego en SEPOMEX API y fallback Zippopotam.us
+/// Busca primero en mapeo directo, luego en catálogo local, SEPOMEX API y fallback Zippopotam.us
 class DomicilioService {
   static const String _manualValue = '__MANUAL__';
   static String get manualValue => _manualValue;
 
-  /// Catálogo base de respaldo (estados/municipios/colonias)
+  /// Mapeo directo de Códigos Postales conocidos (igual que en domicilio.js)
+  static const Map<String, Map<String, dynamic>> cpDirecto = {
+    '38204': {'estado': 'Guanajuato', 'municipio': 'Comonfort', 'colonias': ['Centro', 'La Mezquitada', 'San Pablo', 'Los Remedios']},
+    '38200': {'estado': 'Guanajuato', 'municipio': 'Comonfort', 'colonias': ['Centro', 'San Francisco', 'La Huerta']},
+    '37800': {'estado': 'Guanajuato', 'municipio': 'Dolores Hidalgo Cuna de la Independencia Nacional', 'colonias': ['Centro', 'Los Reyes', 'San Antonio', 'El Llanito']},
+    '37000': {'estado': 'Guanajuato', 'municipio': 'León', 'colonias': ['Centro', 'Jardines del Moral', 'Panorama', 'San Jerónimo']},
+    '36000': {'estado': 'Guanajuato', 'municipio': 'Guanajuato', 'colonias': ['Centro', 'Marfil', 'Pastita', 'Presa de la Olla']},
+    '36500': {'estado': 'Guanajuato', 'municipio': 'Irapuato', 'colonias': ['Centro', 'Las Reynas', 'Moderna', 'Villas de Irapuato']},
+    '38000': {'estado': 'Guanajuato', 'municipio': 'Celaya', 'colonias': ['Centro', 'Alameda', 'Campestre', 'San Antonio']},
+    '36700': {'estado': 'Guanajuato', 'municipio': 'Salamanca', 'colonias': ['Centro', 'Bellavista', 'San Pedro']},
+    '37700': {'estado': 'Guanajuato', 'municipio': 'San Miguel de Allende', 'colonias': ['Centro', 'San Antonio', 'La Aurora']},
+    '36100': {'estado': 'Guanajuato', 'municipio': 'Silao', 'colonias': ['Centro', 'La Joya', 'Los Ángeles']},
+  };
+
+  /// Catálogo base de respaldo (32 estados con municipios/alcaldías y colonias representativas)
   static const Map<String, Map<String, Map<String, dynamic>>> catalogo = {
     'Aguascalientes': {
       'Aguascalientes': {'cp': '20000', 'colonias': ['Centro', 'Jardines de la Asunción', 'Las Américas', 'Pulgas Pandas']},
@@ -79,9 +93,52 @@ class DomicilioService {
       'Huixquilucan': {'cp': '52760', 'colonias': ['Interlomas', 'Tecamachalco', 'La Herradura']},
     },
     'Guanajuato': {
-      'León': {'cp': '37000', 'colonias': ['Centro', 'Jardines del Moral', 'Panorama']},
-      'Guanajuato': {'cp': '36000', 'colonias': ['Centro', 'Marfil', 'Pastita']},
-      'Irapuato': {'cp': '36500', 'colonias': ['Centro', 'Las Reynas', 'Moderna']},
+      'Abasolo': {'cp': '36970', 'colonias': ['Centro', 'Las Flores', 'San José']},
+      'Acámbaro': {'cp': '38600', 'colonias': ['Centro', 'San Isidro', 'Los Laureles']},
+      'Apaseo el Alto': {'cp': '38500', 'colonias': ['Centro', 'San José', 'El Lindero']},
+      'Apaseo el Grande': {'cp': '38160', 'colonias': ['Centro', 'San Juan', 'La Purísima']},
+      'Atarjea': {'cp': '37950', 'colonias': ['Centro', 'Mangas Cuatas']},
+      'Celaya': {'cp': '38000', 'colonias': ['Centro', 'Alameda', 'Campestre', 'San Antonio']},
+      'Comonfort': {'cp': '38200', 'colonias': ['Centro', 'La Mezquitada', 'San Pablo', 'Los Remedios']},
+      'Coroneo': {'cp': '38550', 'colonias': ['Centro', 'La Cruz']},
+      'Cortazar': {'cp': '38300', 'colonias': ['Centro', 'Loma Bonita', 'San Isidro']},
+      'Cuerámaro': {'cp': '36960', 'colonias': ['Centro', 'El Lindero']},
+      'Doctor Mora': {'cp': '37960', 'colonias': ['Centro', 'La Noria']},
+      'Dolores Hidalgo Cuna de la Independencia Nacional': {'cp': '37800', 'colonias': ['Centro', 'Los Reyes', 'San Antonio', 'El Llanito']},
+      'Guanajuato': {'cp': '36000', 'colonias': ['Centro', 'Marfil', 'Pastita', 'Presa de la Olla']},
+      'Huanímaro': {'cp': '36950', 'colonias': ['Centro', 'San José']},
+      'Irapuato': {'cp': '36500', 'colonias': ['Centro', 'Las Reynas', 'Moderna', 'Villas de Irapuato']},
+      'Jaral del Progreso': {'cp': '38470', 'colonias': ['Centro', 'San José']},
+      'Jerécuaro': {'cp': '38540', 'colonias': ['Centro', 'Purísima']},
+      'León': {'cp': '37000', 'colonias': ['Centro', 'Jardines del Moral', 'Panorama', 'San Jerónimo']},
+      'Manuel Doblado': {'cp': '36470', 'colonias': ['Centro', 'San José']},
+      'Moroleón': {'cp': '38800', 'colonias': ['Centro', 'La Soledad']},
+      'Ocampo': {'cp': '37630', 'colonias': ['Centro', 'San Isidro']},
+      'Pénjamo': {'cp': '36900', 'colonias': ['Centro', 'El Pocito', 'San Miguel']},
+      'Pueblo Nuevo': {'cp': '36860', 'colonias': ['Centro', 'Guadalupe']},
+      'Purísima del Rincón': {'cp': '36400', 'colonias': ['Centro', 'El Carmen']},
+      'Romita': {'cp': '36200', 'colonias': ['Centro', 'San José']},
+      'Salamanca': {'cp': '36700', 'colonias': ['Centro', 'Bellavista', 'San Pedro']},
+      'Salvatierra': {'cp': '38900', 'colonias': ['Centro', 'San Juan']},
+      'San Diego de la Unión': {'cp': '37850', 'colonias': ['Centro', 'Guadalupe']},
+      'San Felipe': {'cp': '37600', 'colonias': ['Centro', 'San José']},
+      'San Francisco del Rincón': {'cp': '36300', 'colonias': ['Centro', 'Purísima', 'Cuauhtémoc']},
+      'San José Iturbide': {'cp': '37980', 'colonias': ['Centro', 'La Venta']},
+      'San Luis de la Paz': {'cp': '37900', 'colonias': ['Centro', 'La Misión']},
+      'San Miguel de Allende': {'cp': '37700', 'colonias': ['Centro', 'San Antonio', 'La Aurora']},
+      'Santa Catarina': {'cp': '37940', 'colonias': ['Centro']},
+      'Santa Cruz de Juventino Rosas': {'cp': '38240', 'colonias': ['Centro', 'San Antonio']},
+      'Santiago Maravatío': {'cp': '38980', 'colonias': ['Centro']},
+      'Silao': {'cp': '36100', 'colonias': ['Centro', 'La Joya', 'Los Ángeles']},
+      'Tarandacuao': {'cp': '38740', 'colonias': ['Centro']},
+      'Tarimoro': {'cp': '38700', 'colonias': ['Centro', 'La Noria']},
+      'Tierra Blanca': {'cp': '37970', 'colonias': ['Centro']},
+      'Uriangato': {'cp': '38980', 'colonias': ['Centro', 'Loma Bonita']},
+      'Valle de Santiago': {'cp': '38400', 'colonias': ['Centro', 'Miravalle']},
+      'Victoria': {'cp': '37920', 'colonias': ['Centro']},
+      'Villagrán': {'cp': '38260', 'colonias': ['Centro', 'Primero de Mayo']},
+      'Xichú': {'cp': '37930', 'colonias': ['Centro']},
+      'Yuriria': {'cp': '38940', 'colonias': ['Centro', 'San Pablo']},
     },
     'Guerrero': {
       'Acapulco de Juárez': {'cp': '39300', 'colonias': ['Centro', 'Costa Azul', 'Magallanes']},
@@ -170,13 +227,24 @@ class DomicilioService {
   };
 
   /// Busca por código postal (5 dígitos).
-  /// 1. Catálogo local (instantáneo)
-  /// 2. SEPOMEX API con timeout 3.5s
-  /// 3. Zippopotam.us con timeout 3.5s
+  /// 1. Mapeo directo de CPs verificados
+  /// 2. Catálogo local (instantáneo)
+  /// 3. SEPOMEX API con timeout 3.5s
+  /// 4. Zippopotam.us con timeout 3.5s
   static Future<ResultadoPostal?> buscarPorCodigoPostal(String cp) async {
     if (cp.length != 5) return null;
 
-    // 1. Catálogo local
+    // 1. Mapeo directo
+    final directo = cpDirecto[cp];
+    if (directo != null) {
+      return ResultadoPostal(
+        estado: directo['estado'].toString(),
+        municipio: directo['municipio'].toString(),
+        colonias: List<String>.from(directo['colonias'] as List),
+      );
+    }
+
+    // 2. Catálogo local
     for (final estado in catalogo.entries) {
       for (final municipio in estado.value.entries) {
         final info = municipio.value;
@@ -190,7 +258,7 @@ class DomicilioService {
       }
     }
 
-    // 2. SEPOMEX API
+    // 3. SEPOMEX API
     try {
       final res = await http.get(
         Uri.parse('https://sepomex.icalialabs.com/api/v1/zip_codes?zip_code=$cp'),
@@ -202,7 +270,7 @@ class DomicilioService {
         if (items.isNotEmpty) {
           final first = items.first as Map<String, dynamic>;
           final estado = _normalizarEstado(first['d_estado']?.toString() ?? '');
-          final municipio = first['d_mnpio']?.toString() ?? '';
+          final municipio = (first['d_mnpio']?.toString() ?? '').trim();
           final colonias = items
               .map((i) => (i as Map<String, dynamic>)['d_asenta']?.toString())
               .whereType<String>()
@@ -213,11 +281,9 @@ class DomicilioService {
           }
         }
       }
-    } catch (_) {
-      // timeout o error de red → siguiente fallback
-    }
+    } catch (_) {}
 
-    // 3. Zippopotam.us
+    // 4. Zippopotam.us
     try {
       final res = await http.get(
         Uri.parse('https://api.zippopotam.us/mx/$cp'),
@@ -239,14 +305,11 @@ class DomicilioService {
           }
         }
       }
-    } catch (_) {
-      // sin conexión
-    }
+    } catch (_) {}
 
     return null;
   }
 
-  /// Normaliza el nombre de un estado a su forma canónica del catálogo
   static String _normalizarEstado(String nombre) {
     if (nombre.isEmpty) return '';
     final clean = _removeDiacritics(nombre.trim().toLowerCase());
@@ -254,7 +317,7 @@ class DomicilioService {
     if (clean.contains('distrito federal') || clean == 'cdmx' || clean.contains('ciudad de mexico')) {
       return 'Ciudad de México';
     }
-    if (clean == 'mexico' || clean.contains('estado de mexico') || clean == 'edomex') {
+    if (clean == 'mexico' || clean.contains('estado de mexico') || clean.contains('edomex')) {
       return 'Estado de México';
     }
     if (clean.contains('coahuila')) return 'Coahuila';
@@ -281,19 +344,16 @@ class DomicilioService {
     return result.toString();
   }
 
-  /// Devuelve la lista de municipios para un estado dado
   static List<String> municipiosDe(String estado) {
     return catalogo[estado]?.keys.toList() ?? [];
   }
 
-  /// Devuelve las colonias para un estado/municipio dados
   static List<String> coloniasDe(String estado, String municipio) {
     final info = catalogo[estado]?[municipio];
     if (info == null) return [];
     return List<String>.from(info['colonias'] as List);
   }
 
-  /// Devuelve el CP del catálogo local para un estado/municipio dados (puede ser vacío)
   static String cpDe(String estado, String municipio) {
     return catalogo[estado]?[municipio]?['cp']?.toString() ?? '';
   }
