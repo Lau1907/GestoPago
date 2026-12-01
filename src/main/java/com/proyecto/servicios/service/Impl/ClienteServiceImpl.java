@@ -50,8 +50,30 @@ public class ClienteServiceImpl implements ClienteService {
             saldoInicialDefecto = BigDecimal.ZERO;
         }
         if (saldoInicialDefecto.compareTo(BigDecimal.ZERO) < 0) {
-            throw new IllegalStateException("La propiedad 'onboarding.cuenta.saldo-inicial' no puede ser negativa: " + saldoInicialDefecto);
+            throw new IllegalStateException(
+                    "La propiedad 'onboarding.cuenta.saldo-inicial' no puede ser negativa: " + saldoInicialDefecto);
         }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean existePorCampo(String campo, String valor) {
+        if (campo == null || valor == null)
+            return false;
+        String limpio = valor.trim();
+        if (limpio.isEmpty())
+            return false;
+
+        return switch (campo.toLowerCase()) {
+            case "curp" -> clienteRepository.existsByCurp(limpio.toUpperCase());
+            case "rfc" -> clienteRepository.existsByRfc(limpio.toUpperCase());
+            case "correo" -> {
+                String correoNorm = limpio.toLowerCase();
+                yield clienteRepository.existsByCorreo(correoNorm)
+                        || usuarioRepository.existsByCorreo(correoNorm);
+            }
+            default -> false;
+        };
     }
 
     @Override
@@ -63,7 +85,8 @@ public class ClienteServiceImpl implements ClienteService {
             saldoInicialDefecto = BigDecimal.ZERO;
         }
         if (saldoInicialDefecto.compareTo(BigDecimal.ZERO) < 0) {
-            throw new ErrorValidacionException("El saldo inicial configurado en el sistema no puede ser negativo: " + saldoInicialDefecto);
+            throw new ErrorValidacionException(
+                    "El saldo inicial configurado en el sistema no puede ser negativo: " + saldoInicialDefecto);
         }
 
         String curpNorm = request.getCurp().trim().toUpperCase();
@@ -93,8 +116,10 @@ public class ClienteServiceImpl implements ClienteService {
                 .correo(correoNorm)
                 .fechaNacimiento(request.getFechaNacimiento())
                 .telefonoMovil(request.getTelefonoMovil().trim())
-                .telefonoAlternativo(request.getTelefonoAlternativo() != null && !request.getTelefonoAlternativo().trim().isEmpty()
-                        ? request.getTelefonoAlternativo().trim() : null)
+                .telefonoAlternativo(
+                        request.getTelefonoAlternativo() != null && !request.getTelefonoAlternativo().trim().isEmpty()
+                                ? request.getTelefonoAlternativo().trim()
+                                : null)
                 .sexo(Sexo.fromCodigo(request.getSexo()))
                 .estadoCivil(EstadoCivil.fromCodigo(request.getEstadoCivil()))
                 .nacionalidad(request.getNacionalidad().trim())
@@ -149,7 +174,8 @@ public class ClienteServiceImpl implements ClienteService {
 
         if (filtro != null && filtro.getFechaDesde() != null && filtro.getFechaHasta() != null
                 && filtro.getFechaDesde().isAfter(filtro.getFechaHasta())) {
-            throw new ErrorValidacionException("La fecha inicial (fechaDesde) no puede ser posterior a la fecha final (fechaHasta)");
+            throw new ErrorValidacionException(
+                    "La fecha inicial (fechaDesde) no puede ser posterior a la fecha final (fechaHasta)");
         }
 
         Specification<Cliente> spec = ClienteSpecifications.conFiltro(filtro);
@@ -160,7 +186,8 @@ public class ClienteServiceImpl implements ClienteService {
     @Override
     @Transactional(readOnly = true)
     public List<ClienteResponse> obtenerTodos(Boolean activo, LocalDate fechaDesde, LocalDate fechaHasta) {
-        log.info("Consultando clientes con filtros - activo: {}, fechaDesde: {}, fechaHasta: {}", activo, fechaDesde, fechaHasta);
+        log.info("Consultando clientes con filtros - activo: {}, fechaDesde: {}, fechaHasta: {}", activo, fechaDesde,
+                fechaHasta);
         ClienteFilterRequest filtro = ClienteFilterRequest.builder()
                 .activo(activo)
                 .fechaDesde(fechaDesde)
@@ -213,7 +240,8 @@ public class ClienteServiceImpl implements ClienteService {
     public ClienteResponse obtenerPorNumeroCuenta(String numeroCuenta) {
         log.info("Consultando cliente por número de cuenta: {}", numeroCuenta);
         Cliente cliente = clienteRepository.findByNumeroCuenta(numeroCuenta.trim())
-                .orElseThrow(() -> new ClienteNoEncontradoException("No existe un cliente asociado al número de cuenta indicado"));
+                .orElseThrow(() -> new ClienteNoEncontradoException(
+                        "No existe un cliente asociado al número de cuenta indicado"));
         return clienteMapper.toClienteResponse(cliente);
     }
 
@@ -246,7 +274,8 @@ public class ClienteServiceImpl implements ClienteService {
 
         if (Boolean.FALSE.equals(cliente.getActivo())) {
             log.warn("Intento de actualización en cliente inactivo con ID: {}", id);
-            throw new ClienteInactivoException("El cliente con ID " + id + " se encuentra inactivo y no puede ser actualizado");
+            throw new ClienteInactivoException(
+                    "El cliente con ID " + id + " se encuentra inactivo y no puede ser actualizado");
         }
 
         String nuevoCorreo = request.getCorreo().trim().toLowerCase();
@@ -266,8 +295,10 @@ public class ClienteServiceImpl implements ClienteService {
         cliente.setApellidoMaterno(request.getApellidoMaterno().trim());
         cliente.setFechaNacimiento(request.getFechaNacimiento());
         cliente.setTelefonoMovil(request.getTelefonoMovil().trim());
-        cliente.setTelefonoAlternativo(request.getTelefonoAlternativo() != null && !request.getTelefonoAlternativo().trim().isEmpty()
-                ? request.getTelefonoAlternativo().trim() : null);
+        cliente.setTelefonoAlternativo(
+                request.getTelefonoAlternativo() != null && !request.getTelefonoAlternativo().trim().isEmpty()
+                        ? request.getTelefonoAlternativo().trim()
+                        : null);
         cliente.setSexo(Sexo.fromCodigo(request.getSexo()));
         cliente.setEstadoCivil(EstadoCivil.fromCodigo(request.getEstadoCivil()));
         cliente.setNacionalidad(request.getNacionalidad().trim());

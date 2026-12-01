@@ -2,6 +2,9 @@
  * Lógica de Autenticación, Registro KYC, 2FA y Control de Sesión Única ("WEB")
  */
 const Auth = {
+  _dupTimer: null,
+  _dupCache: {},
+
   /**
    * Inicializa listeners y callbacks.
    */
@@ -10,7 +13,6 @@ const Auth = {
       Domicilio.init();
     }
 
-    // Formulario de registro KYC
     const registerForm = document.getElementById('register-form');
     if (registerForm) {
       registerForm.addEventListener('submit', (e) => {
@@ -19,12 +21,10 @@ const Auth = {
       });
     }
 
-    // Callback global cuando el ApiClient recibe 401 (sesión invalidada)
     ApiClient.onSessionInvalidated = (mensaje) => {
       this.mostrarModalSesionInvalida(mensaje);
     };
 
-    // Formulario Login
     const loginForm = document.getElementById('login-form');
     if (loginForm) {
       loginForm.addEventListener('submit', (e) => {
@@ -33,7 +33,6 @@ const Auth = {
       });
     }
 
-    // Formulario 2FA
     const otpForm = document.getElementById('otp-form');
     if (otpForm) {
       otpForm.addEventListener('submit', (e) => {
@@ -41,11 +40,233 @@ const Auth = {
         this.verificar2fa();
       });
     }
+
+    this.initLiveValidation();
   },
 
-  /**
-   * Decodifica de forma segura el payload de un JWT (sin verificar firma).
-   */
+  setLiveError(inputId, message) {
+    const el = document.querySelector(`[data-live-error-for="${inputId}"]`);
+    const input = document.getElementById(inputId);
+    if (el) {
+      el.textContent = message || '';
+      el.style.display = message ? 'block' : 'none';
+    }
+    if (input) {
+      input.classList.toggle('input-invalid', Boolean(message));
+    }
+  },
+
+  validarCampoEnVivo(inputId) {
+    const getVal = (id) => (document.getElementById(id)?.value || '').trim();
+    const nombreRegex = /^[A-Za-zÁÉÍÓÚáéíóúÑñ ]{2,50}$/;
+    const curpRegex = /^[A-Z][AEIOUX][A-Z]{2}\d{2}(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])[HM](AS|BC|BS|CC|CL|CM|CS|CH|DF|DG|GT|GR|HG|JC|MC|MN|MS|NT|NL|OC|PL|QT|QR|SP|SL|SR|TC|TS|TL|VZ|YN|ZS|NE)[B-DF-HJ-NP-TV-Z]{3}[A-Z0-9]\d$/;
+    const rfcRegex = /^[A-ZÑ&]{3,4}\d{6}[A-Z0-9]{3}$/;
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+    let msg = '';
+
+    switch (inputId) {
+      case 'register-primerNombre': {
+        const v = getVal(inputId);
+        if (!v) msg = 'El primer nombre es obligatorio (2-50 caracteres).';
+        else if (!nombreRegex.test(v)) msg = 'Debe tener entre 2 y 50 letras.';
+        break;
+      }
+      case 'register-segundoNombre': {
+        const v = getVal(inputId);
+        if (v && !nombreRegex.test(v)) msg = 'Debe tener entre 2 y 50 letras.';
+        break;
+      }
+      case 'register-apellidoPaterno': {
+        const v = getVal(inputId);
+        if (!v) msg = 'El apellido paterno es obligatorio (2-50 caracteres).';
+        else if (!nombreRegex.test(v)) msg = 'Debe tener entre 2 y 50 letras.';
+        break;
+      }
+      case 'register-apellidoMaterno': {
+        const v = getVal(inputId);
+        if (!v) msg = 'El apellido materno es obligatorio (2-50 caracteres).';
+        else if (!nombreRegex.test(v)) msg = 'Debe tener entre 2 y 50 letras.';
+        break;
+      }
+      case 'register-fechaNacimiento': {
+        const f = getVal(inputId);
+        if (!f) {
+          msg = 'La fecha de nacimiento es obligatoria.';
+        } else {
+          const dob = new Date(`${f}T00:00:00`);
+          const hoy = new Date();
+          let edad = hoy.getFullYear() - dob.getFullYear();
+          const m = hoy.getMonth() - dob.getMonth();
+          if (m < 0 || (m === 0 && hoy.getDate() < dob.getDate())) edad--;
+          if (isNaN(dob.getTime()) || edad < 18) msg = 'Debes ser mayor de 18 años.';
+        }
+        break;
+      }
+      case 'register-sexo':
+        if (!getVal(inputId)) msg = 'Selecciona tu sexo.';
+        break;
+      case 'register-estadoCivil':
+        if (!getVal(inputId)) msg = 'Selecciona tu estado civil.';
+        break;
+      case 'register-curp': {
+        const v = getVal(inputId).toUpperCase();
+        if (!v) msg = 'La CURP es obligatoria.';
+        else if (!curpRegex.test(v)) msg = 'Formato de CURP inválido (18 caracteres).';
+        else if (this._dupCache[`curp:${v}`]) msg = 'Esta CURP ya está registrada.';
+        break;
+      }
+      case 'register-rfc': {
+        const v = getVal(inputId).toUpperCase();
+        if (!v) msg = 'El RFC es obligatorio.';
+        else if (!rfcRegex.test(v)) msg = 'RFC inválido (12 o 13 caracteres).';
+        else if (this._dupCache[`rfc:${v}`]) msg = 'Este RFC ya está registrado.';
+        break;
+      }
+      case 'register-telefonoMovil': {
+        const v = getVal(inputId);
+        if (!v) msg = 'El teléfono móvil es obligatorio.';
+        else if (!/^\d{10}$/.test(v)) msg = 'Debe tener exactamente 10 dígitos.';
+        break;
+      }
+      case 'register-correo': {
+        const v = getVal(inputId);
+        if (!v) msg = 'El correo electrónico es obligatorio.';
+        else if (!emailRegex.test(v)) msg = 'Ingresa un correo electrónico válido.';
+        else if (this._dupCache[`correo:${v.toLowerCase()}`]) {
+          msg = 'Este correo electrónico ya está registrado.';
+        }
+        break;
+      }
+      case 'register-ocupacion':
+        if (!getVal(inputId)) msg = 'Selecciona tu ocupación.';
+        break;
+      case 'register-ingresoMensual':
+        if (!getVal(inputId)) msg = 'Selecciona tu rango de ingreso.';
+        break;
+      case 'register-codigoPostal': {
+        const v = getVal(inputId);
+        if (!v) msg = 'El código postal es obligatorio.';
+        else if (!/^\d{5}$/.test(v)) msg = 'Debe tener exactamente 5 dígitos.';
+        break;
+      }
+      case 'register-estado':
+        if (!getVal(inputId)) msg = 'Selecciona tu estado.';
+        break;
+      case 'register-municipio':
+      case 'register-municipio-select': {
+        const mun = (typeof Domicilio !== 'undefined' && Domicilio.getMunicipio)
+          ? Domicilio.getMunicipio()
+          : getVal('register-municipio');
+        if (!mun) msg = 'Ingresa tu alcaldía o municipio.';
+        this.setLiveError('register-municipio', msg);
+        return msg;
+      }
+      case 'register-colonia':
+      case 'register-colonia-select': {
+        const col = (typeof Domicilio !== 'undefined' && Domicilio.getColonia)
+          ? Domicilio.getColonia()
+          : getVal('register-colonia');
+        if (!col) msg = 'Ingresa tu colonia.';
+        this.setLiveError('register-colonia', msg);
+        return msg;
+      }
+      case 'register-calle':
+        if (!getVal(inputId)) msg = 'Ingresa tu calle.';
+        break;
+      case 'register-numeroExterior':
+        if (!getVal(inputId)) msg = 'Ingresa el número exterior.';
+        break;
+      case 'register-password': {
+        const pwd = document.getElementById(inputId)?.value || '';
+        const c = this.evaluarPassword(pwd);
+        this.actualizarRequisitosPassword(pwd);
+        if (!pwd) msg = 'La contraseña es obligatoria (8-12 caracteres).';
+        else if (!c.len || !c.upper || !c.lower || !c.digit || !c.symbol) {
+          msg = 'Cumple todos los requisitos de seguridad (8-12 car.).';
+        }
+        this.validarCampoEnVivo('register-confirmPassword');
+        break;
+      }
+      case 'register-confirmPassword': {
+        const cpwd = document.getElementById(inputId)?.value || '';
+        const pwd = document.getElementById('register-password')?.value || '';
+        if (!cpwd) msg = 'Confirma tu contraseña.';
+        else if (cpwd !== pwd) msg = 'Las contraseñas no coinciden.';
+        break;
+      }
+    }
+
+    this.setLiveError(inputId, msg);
+    return msg;
+  },
+
+  verificarDuplicadoEnVivo(tipo, inputId) {
+    this.validarCampoEnVivo(inputId);
+    clearTimeout(this._dupTimer);
+
+    const input = document.getElementById(inputId);
+    if (!input) return;
+    const valor = tipo === 'correo'
+      ? input.value.trim().toLowerCase()
+      : input.value.trim().toUpperCase();
+
+    const curpRegex = /^[A-Z][AEIOUX][A-Z]{2}\d{2}(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])[HM](AS|BC|BS|CC|CL|CM|CS|CH|DF|DG|GT|GR|HG|JC|MC|MN|MS|NT|NL|OC|PL|QT|QR|SP|SL|SR|TC|TS|TL|VZ|YN|ZS|NE)[B-DF-HJ-NP-TV-Z]{3}[A-Z0-9]\d$/;
+    const rfcRegex = /^[A-ZÑ&]{3,4}\d{6}[A-Z0-9]{3}$/;
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+    if (tipo === 'curp' && !curpRegex.test(valor)) return;
+    if (tipo === 'rfc' && !rfcRegex.test(valor)) return;
+    if (tipo === 'correo' && !emailRegex.test(valor)) return;
+
+    const cacheKey = `${tipo}:${valor}`;
+    if (Object.prototype.hasOwnProperty.call(this._dupCache, cacheKey)) {
+      this.validarCampoEnVivo(inputId);
+      return;
+    }
+
+    this._dupTimer = setTimeout(async () => {
+      try {
+        const base = AppConfig.getBaseUrl();
+        const url = `${base}/clientes/disponibilidad?campo=${encodeURIComponent(tipo)}&valor=${encodeURIComponent(valor)}`;
+        const res = await fetch(url);
+        if (!res.ok) return;
+        const data = await res.json();
+        const existe = Boolean(data?.existe || data?.registrado || data?.disponible === false);
+        this._dupCache[cacheKey] = existe;
+        this.validarCampoEnVivo(inputId);
+      } catch (_) {
+        // No interrumpe si el endpoint aún no existe en backend
+      }
+    }, 450);
+  },
+
+  initLiveValidation() {
+    const ids = [
+      'register-primerNombre', 'register-segundoNombre', 'register-apellidoPaterno',
+      'register-apellidoMaterno', 'register-fechaNacimiento', 'register-sexo',
+      'register-estadoCivil', 'register-curp', 'register-rfc', 'register-telefonoMovil',
+      'register-correo', 'register-ocupacion', 'register-ingresoMensual',
+      'register-codigoPostal', 'register-estado', 'register-municipio',
+      'register-municipio-select', 'register-colonia', 'register-colonia-select',
+      'register-calle', 'register-numeroExterior', 'register-password',
+      'register-confirmPassword'
+    ];
+
+    ids.forEach((id) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      const handler = () => {
+        if (id === 'register-curp') this.verificarDuplicadoEnVivo('curp', id);
+        else if (id === 'register-rfc') this.verificarDuplicadoEnVivo('rfc', id);
+        else if (id === 'register-correo') this.verificarDuplicadoEnVivo('correo', id);
+        else this.validarCampoEnVivo(id);
+      };
+      el.addEventListener('input', handler);
+      el.addEventListener('change', handler);
+    });
+  },
+
   decodificarJwtPayload(token) {
     try {
       if (!token || typeof token !== 'string') return null;
@@ -65,9 +286,6 @@ const Auth = {
     }
   },
 
-  /**
-   * Extrae un ID numérico válido de cliente desde campos directos o desde el claim `sub` del JWT.
-   */
   extraerClienteId(data, fallback = null) {
     if (data && typeof data === 'object') {
       const rawId =
@@ -97,9 +315,6 @@ const Auth = {
     return fallback;
   },
 
-  /**
-   * Guarda el ID del cliente autenticado en AppState y localStorage.
-   */
   guardarClienteId(clienteId) {
     const parsed = parseInt(clienteId, 10);
     if (isNaN(parsed) || parsed <= 0) return;
@@ -107,9 +322,6 @@ const Auth = {
     localStorage.setItem(AppConfig.STORAGE_KEYS.CLIENTE_ID, String(parsed));
   },
 
-  /**
-   * Login tradicional enviando dispositivo = "WEB".
-   */
   async login() {
     const emailInput = document.getElementById('login-email');
     const passwordInput = document.getElementById('login-password');
@@ -158,13 +370,17 @@ const Auth = {
     }
   },
 
-  /**
-   * Muestra la pantalla de registro KYC (Paso 1) y limpia errores previos.
-   */
   mostrarPantallaRegistro() {
     document.getElementById('auth-login-view').style.display = 'none';
     document.getElementById('auth-2fa-view').style.display = 'none';
     document.getElementById('auth-register-view').style.display = 'flex';
+    document.querySelectorAll('.live-field-error').forEach((el) => {
+      el.textContent = '';
+      el.style.display = 'none';
+    });
+    document.querySelectorAll('.input-invalid').forEach((el) => {
+      el.classList.remove('input-invalid');
+    });
     if (typeof Domicilio !== 'undefined' && Domicilio.reset) {
       Domicilio.reset();
     }
@@ -178,18 +394,12 @@ const Auth = {
     window.scrollTo(0, 0);
   },
 
-  /**
-   * Muestra la pantalla de login y oculta registro y 2FA.
-   */
   mostrarPantallaLogin() {
     document.getElementById('auth-register-view').style.display = 'none';
     document.getElementById('auth-2fa-view').style.display = 'none';
     document.getElementById('auth-login-view').style.display = 'flex';
   },
 
-  /**
-   * Navega al paso indicado del wizard KYC (1, 2 o 3) actualizando el stepper.
-   */
   irAPasoRegistro(paso) {
     const errorBox = document.getElementById('register-error');
     if (errorBox) {
@@ -223,9 +433,6 @@ const Auth = {
     if (line2) line2.classList.toggle('completed', paso > 2);
   },
 
-  /**
-   * Valida los campos del paso actual antes de avanzar al siguiente paso.
-   */
   siguientePasoRegistro(pasoActual) {
     const msg = this.validarPasoRegistro(pasoActual);
     if (msg) {
@@ -244,91 +451,43 @@ const Auth = {
   },
 
   validarPasoRegistro(paso) {
-    const getVal = (id) => (document.getElementById(id)?.value || '').trim();
-    const nombreRegex = /^[A-Za-zÁÉÍÓÚáéíóúÑñ ]{2,50}$/;
+    const camposPorPaso = {
+      1: [
+        'register-primerNombre',
+        'register-segundoNombre',
+        'register-apellidoPaterno',
+        'register-apellidoMaterno',
+        'register-fechaNacimiento',
+        'register-sexo',
+        'register-estadoCivil',
+      ],
+      2: [
+        'register-curp',
+        'register-rfc',
+        'register-telefonoMovil',
+        'register-correo',
+        'register-ocupacion',
+        'register-ingresoMensual',
+      ],
+      3: [
+        'register-codigoPostal',
+        'register-estado',
+        'register-municipio',
+        'register-colonia',
+        'register-calle',
+        'register-numeroExterior',
+        'register-password',
+        'register-confirmPassword',
+      ],
+    };
 
-    if (paso === 1) {
-      const primerNombre = getVal('register-primerNombre');
-      const segundoNombre = getVal('register-segundoNombre');
-      const apellidoPaterno = getVal('register-apellidoPaterno');
-      const apellidoMaterno = getVal('register-apellidoMaterno');
-      const fechaNacimiento = getVal('register-fechaNacimiento');
-      const sexo = getVal('register-sexo');
-      const estadoCivil = getVal('register-estadoCivil');
-
-      if (!nombreRegex.test(primerNombre)) return 'El primer nombre debe tener entre 2 y 50 letras.';
-      if (segundoNombre && !nombreRegex.test(segundoNombre)) return 'El segundo nombre debe tener entre 2 y 50 letras.';
-      if (!nombreRegex.test(apellidoPaterno)) return 'El apellido paterno debe tener entre 2 y 50 letras.';
-      if (!nombreRegex.test(apellidoMaterno)) return 'El apellido materno debe tener entre 2 y 50 letras.';
-      if (!fechaNacimiento) return 'La fecha de nacimiento es obligatoria.';
-
-      const dob = new Date(`${fechaNacimiento}T00:00:00`);
-      const hoy = new Date();
-      let edad = hoy.getFullYear() - dob.getFullYear();
-      const m = hoy.getMonth() - dob.getMonth();
-      if (m < 0 || (m === 0 && hoy.getDate() < dob.getDate())) edad--;
-      if (isNaN(dob.getTime()) || edad < 18) {
-        return 'Debes ser mayor de 18 años para solicitar la apertura bancaria.';
-      }
-
-      if (!['H', 'M'].includes(sexo)) return 'Selecciona tu sexo.';
-      if (!['S', 'C', 'D', 'V', 'U'].includes(estadoCivil)) return 'Selecciona tu estado civil.';
-      return null;
+    const campos = camposPorPaso[paso] || [];
+    let primerError = null;
+    for (const id of campos) {
+      const err = this.validarCampoEnVivo(id);
+      if (err && !primerError) primerError = err;
     }
-
-    if (paso === 2) {
-      const curp = getVal('register-curp').toUpperCase();
-      const rfc = getVal('register-rfc').toUpperCase();
-      const telefono = getVal('register-telefonoMovil');
-      const correo = getVal('register-correo');
-      const ocupacion = getVal('register-ocupacion');
-      const ingreso = getVal('register-ingresoMensual');
-
-      const curpRegex = /^[A-Z][AEIOUX][A-Z]{2}\d{2}(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])[HM](AS|BC|BS|CC|CL|CM|CS|CH|DF|DG|GT|GR|HG|JC|MC|MN|MS|NT|NL|OC|PL|QT|QR|SP|SL|SR|TC|TS|TL|VZ|YN|ZS|NE)[B-DF-HJ-NP-TV-Z]{3}[A-Z0-9]\d$/;
-      const rfcRegex = /^[A-ZÑ&]{3,4}\d{6}[A-Z0-9]{3}$/;
-      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-      if (!curpRegex.test(curp)) return 'La CURP no cumple con el formato oficial de 18 caracteres.';
-      if (!rfcRegex.test(rfc)) return 'El RFC debe tener 12 o 13 caracteres válidos.';
-      if (!/^\d{10}$/.test(telefono)) return 'El teléfono móvil debe tener exactamente 10 dígitos.';
-      if (!emailRegex.test(correo)) return 'Ingresa un correo electrónico válido.';
-      if (!ocupacion) return 'Selecciona tu ocupación.';
-      if (!ingreso || parseFloat(ingreso) <= 0) return 'Selecciona tu rango de ingreso mensual.';
-      return null;
-    }
-
-    if (paso === 3) {
-      const cp = getVal('register-codigoPostal');
-      const estado = getVal('register-estado');
-      const municipio = (typeof Domicilio !== 'undefined' && Domicilio.getMunicipio)
-        ? Domicilio.getMunicipio()
-        : getVal('register-municipio');
-      const colonia = (typeof Domicilio !== 'undefined' && Domicilio.getColonia)
-        ? Domicilio.getColonia()
-        : getVal('register-colonia');
-      const calle = getVal('register-calle');
-      const numExt = getVal('register-numeroExterior');
-      const password = document.getElementById('register-password')?.value || '';
-      const confirmPassword = document.getElementById('register-confirmPassword')?.value || '';
-
-      if (!/^\d{5}$/.test(cp)) return 'El código postal debe tener exactamente 5 dígitos.';
-      if (!estado) return 'Selecciona tu estado.';
-      if (!municipio) return 'Ingresa tu alcaldía o municipio.';
-      if (!colonia) return 'Ingresa tu colonia.';
-      if (!calle) return 'Ingresa tu calle.';
-      if (!numExt) return 'Ingresa el número exterior.';
-
-      const checks = this.evaluarPassword(password);
-      if (!checks.len || !checks.upper || !checks.lower || !checks.digit || !checks.symbol) {
-        return 'La contraseña no cumple con todos los requisitos de seguridad.';
-      }
-      if (password !== confirmPassword) {
-        return 'La confirmación de contraseña no coincide.';
-      }
-      return null;
-    }
-
-    return null;
+    return primerError;
   },
 
   evaluarPassword(pwd) {
@@ -369,9 +528,6 @@ const Auth = {
     }
   },
 
-  /**
-   * Registra un nuevo cliente enviando POST /clientes sin autenticación.
-   */
   async registrarCliente() {
     const errorMsg = this.validarPasoRegistro(3);
     if (errorMsg) {
@@ -436,6 +592,7 @@ const Auth = {
       const endpoints = AppConfig.getEndpoints();
       await ApiClient.post(endpoints.registroCliente, payload, { skipAuth: true });
       if (form) form.reset();
+      this._dupCache = {};
       this.actualizarRequisitosPassword('');
       this.irAPasoRegistro(1);
       this.mostrarModalRegistroExitoso(
@@ -458,9 +615,6 @@ const Auth = {
     }
   },
 
-  /**
-   * Muestra la pantalla de ingreso del código OTP.
-   */
   mostrarPantalla2FA(correo) {
     document.getElementById('auth-login-view').style.display = 'none';
     const regView = document.getElementById('auth-register-view');
@@ -479,9 +633,6 @@ const Auth = {
     otpInput.focus();
   },
 
-  /**
-   * Verifica el token OTP enviado por el usuario.
-   */
   async verificar2fa() {
     const otpInput = document.getElementById('otp-code');
     const errorBox = document.getElementById('otp-error');
@@ -528,9 +679,6 @@ const Auth = {
     }
   },
 
-  /**
-   * Acción después de un login exitoso (con o sin 2FA).
-   */
   async onAutenticacionExitosa() {
     document.getElementById('auth-login-view').style.display = 'none';
     const regView = document.getElementById('auth-register-view');
@@ -547,13 +695,9 @@ const Auth = {
     await this.cargarDatosPostLogin();
   },
 
-  /**
-   * Carga cuentas y cliente después del login y prepara la UI.
-   */
   async cargarDatosPostLogin() {
     const endpoints = AppConfig.getEndpoints();
     try {
-      // Resolver clienteId desde el token activo (ej. sub: "65") si está disponible
       const tokenActivo = AppState.authToken || AppState.preAuthToken;
       const claims = this.decodificarJwtPayload(tokenActivo);
       if (claims?.correo && !AppState.userEmail) {
@@ -566,7 +710,6 @@ const Auth = {
         this.guardarClienteId(cliIdDesdeToken);
       }
 
-      // 1️⃣ Cargar cuentas y filtrar las del cliente autenticado
       const cuentas = await ApiClient.post(endpoints.cuentas, {
         correo: AppState.userEmail,
         clienteId: AppState.clienteId
@@ -595,7 +738,6 @@ const Auth = {
         }
       }
 
-      // 2️⃣ Cargar información del cliente con su ID real (ej. 65)
       const cliente = await ApiClient.post(endpoints.cliente, {
         id: AppState.clienteId,
         clienteId: AppState.clienteId,
@@ -610,7 +752,6 @@ const Auth = {
       throw err;
     }
 
-    // 3️⃣ Refrescar header, perfil y UI principal
     App.actualizarHeaderCuenta();
     App.renderInfoPerfil();
     App.switchTab('catalogo');
@@ -618,9 +759,6 @@ const Auth = {
     Historial.render();
   },
 
-  /**
-   * Cierra la sesión actual y vuelve a la pantalla de login.
-   */
   logout() {
     AppState.clearSession();
 
@@ -648,9 +786,6 @@ const Auth = {
     App.actualizarHeaderCuenta();
   },
 
-  /**
-   * Alterna la visibilidad de la contraseña del login.
-   */
   togglePasswordVisibility() {
     const passwordInput = document.getElementById('login-password');
     const toggleIcon = document.getElementById('password-toggle-icon');
@@ -685,9 +820,6 @@ const Auth = {
     this.mostrarPantallaLogin();
   },
 
-  /**
-   * Muestra modal indicando que la sesión fue invalidada (401).
-   */
   mostrarModalSesionInvalida(mensaje) {
     if (typeof Pago !== 'undefined' && Pago.cerrarModal) {
       Pago.cerrarModal();
@@ -704,9 +836,6 @@ const Auth = {
     }
   },
 
-  /**
-   * Cierra el modal de sesión invalidada.
-   */
   cerrarModalSesionInvalida() {
     const modal = document.getElementById('modal-session-invalidated');
     if (modal) {

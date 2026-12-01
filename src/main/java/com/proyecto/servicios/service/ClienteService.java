@@ -10,6 +10,8 @@ import java.util.List;
 
 public interface ClienteService {
 
+    boolean existePorCampo(String campo, String valor);
+
     ClienteResponse registrarCliente(ClienteCreateRequest request);
 
     List<ClienteResponse> obtenerClientesConFiltro(ClienteFilterRequest filtro);

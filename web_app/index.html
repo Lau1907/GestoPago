@@ -8,6 +8,18 @@
   <link rel="stylesheet" href="css/styles.css">
   <link rel="icon"
     href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💳</text></svg>">
+  <style>
+    .live-field-error {
+      display: none;
+      color: #f87171;
+      font-size: 11.5px;
+      margin-top: 4px;
+    }
+
+    .form-input.input-invalid {
+      border-color: #f87171 !important;
+    }
+  </style>
 </head>
 
 <body>
@@ -64,7 +76,6 @@
     </div>
 
     <div class="header-account">
-      <!-- Indicador de Saldo y Cuenta (solo autenticado) -->
       <div class="account-badge" id="header-account-badge" style="display: none;">
         <div class="account-badge-label" id="header-account-num">Cuenta: •••• ----</div>
         <div class="account-badge-balance" id="header-balance">$0.00 MXN</div>
@@ -76,13 +87,12 @@
   </header>
 
   <!-- =========================================================================
-1. VISTAS DE AUTENTICACIÓN, REGISTRO KYC Y 2FA
+       1. VISTAS DE AUTENTICACIÓN, REGISTRO KYC Y 2FA
        ========================================================================= -->
   <div id="auth-views">
     <!-- PANTALLA LOGIN -->
     <div id="auth-login-view" class="auth-wrapper">
       <div class="auth-split-card">
-        <!-- COLUMNA IZQUIERDA: IDENTIDAD Y SEGURIDAD -->
         <div class="auth-split-left">
           <div class="auth-bank-badge" aria-hidden="true">
             <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -140,7 +150,6 @@
           </div>
         </div>
 
-        <!-- COLUMNA DERECHA: ACCESO BANCARIO -->
         <div class="auth-split-right">
           <h1 class="auth-access-title">Acceso bancario</h1>
           <p class="auth-access-subtitle">Ingresa tus credenciales para continuar</p>
@@ -200,7 +209,6 @@
     <!-- REGISTRO DE CLIENTE (WIZARD KYC 3 PASOS) -->
     <div id="auth-register-view" class="kyc-wrapper" style="display: none;">
       <div class="kyc-container">
-        <!-- Encabezado -->
         <div class="kyc-topbar">
           <button type="button" class="kyc-back-btn" onclick="Auth.mostrarPantallaLogin()">
             ← Solicitud de Apertura Bancaria
@@ -214,7 +222,6 @@
           </div>
         </div>
 
-        <!-- Stepper visual de 3 pasos -->
         <div class="kyc-stepper" id="kyc-stepper">
           <div class="kyc-step-item active" id="kyc-step-indicator-1">
             <div class="kyc-step-circle" id="kyc-step-circle-1">1</div>
@@ -244,10 +251,12 @@
                 <div class="form-group">
                   <label for="register-primerNombre">Primer Nombre *</label>
                   <input type="text" id="register-primerNombre" class="form-input" placeholder="Juan" />
+                  <small class="live-field-error" data-live-error-for="register-primerNombre"></small>
                 </div>
                 <div class="form-group">
                   <label for="register-segundoNombre">Segundo Nombre</label>
                   <input type="text" id="register-segundoNombre" class="form-input" placeholder="Carlos (opcional)" />
+                  <small class="live-field-error" data-live-error-for="register-segundoNombre"></small>
                 </div>
               </div>
 
@@ -255,16 +264,19 @@
                 <div class="form-group">
                   <label for="register-apellidoPaterno">Apellido Paterno *</label>
                   <input type="text" id="register-apellidoPaterno" class="form-input" placeholder="Gómez" />
+                  <small class="live-field-error" data-live-error-for="register-apellidoPaterno"></small>
                 </div>
                 <div class="form-group">
                   <label for="register-apellidoMaterno">Apellido Materno *</label>
                   <input type="text" id="register-apellidoMaterno" class="form-input" placeholder="López" />
+                  <small class="live-field-error" data-live-error-for="register-apellidoMaterno"></small>
                 </div>
               </div>
 
               <div class="form-group">
                 <label for="register-fechaNacimiento">Fecha de Nacimiento (Mayor de 18 años) *</label>
                 <input type="date" id="register-fechaNacimiento" class="form-input" />
+                <small class="live-field-error" data-live-error-for="register-fechaNacimiento"></small>
               </div>
 
               <div class="kyc-row-2">
@@ -275,6 +287,7 @@
                     <option value="H">Hombre</option>
                     <option value="M">Mujer</option>
                   </select>
+                  <small class="live-field-error" data-live-error-for="register-sexo"></small>
                 </div>
                 <div class="form-group">
                   <label for="register-estadoCivil">Estado Civil *</label>
@@ -286,6 +299,7 @@
                     <option value="V">Viudo(a)</option>
                     <option value="U">Unión Libre</option>
                   </select>
+                  <small class="live-field-error" data-live-error-for="register-estadoCivil"></small>
                 </div>
               </div>
 
@@ -305,11 +319,13 @@
                   <label for="register-curp">CURP (18 caracteres) *</label>
                   <input type="text" id="register-curp" class="form-input" maxlength="18"
                     placeholder="GOGL800101HMNLRR09" oninput="this.value = this.value.toUpperCase()" />
+                  <small class="live-field-error" data-live-error-for="register-curp"></small>
                 </div>
                 <div class="form-group">
                   <label for="register-rfc">RFC (12-13 car.) *</label>
                   <input type="text" id="register-rfc" class="form-input" maxlength="13" placeholder="GOGJ800101ABC"
                     oninput="this.value = this.value.toUpperCase()" />
+                  <small class="live-field-error" data-live-error-for="register-rfc"></small>
                 </div>
               </div>
 
@@ -317,11 +333,13 @@
                 <label for="register-telefonoMovil">Teléfono Móvil (10 dígitos) *</label>
                 <input type="tel" id="register-telefonoMovil" class="form-input" maxlength="10" placeholder="5512345678"
                   oninput="this.value = this.value.replace(/[^0-9]/g, '')" />
+                <small class="live-field-error" data-live-error-for="register-telefonoMovil"></small>
               </div>
 
               <div class="form-group">
                 <label for="register-correo">Correo Electrónico *</label>
                 <input type="email" id="register-correo" class="form-input" placeholder="usuario@correo.com" />
+                <small class="live-field-error" data-live-error-for="register-correo"></small>
               </div>
 
               <div class="kyc-row-2">
@@ -337,6 +355,7 @@
                     <option value="Profesionista">Profesionista</option>
                     <option value="Jubilado">Jubilado</option>
                   </select>
+                  <small class="live-field-error" data-live-error-for="register-ocupacion"></small>
                 </div>
                 <div class="form-group">
                   <label for="register-ingresoMensual">Rango de Ingreso *</label>
@@ -347,6 +366,7 @@
                     <option value="30000.00">$20,001 - $40,000</option>
                     <option value="50000.00">Más de $40,000</option>
                   </select>
+                  <small class="live-field-error" data-live-error-for="register-ingresoMensual"></small>
                 </div>
               </div>
 
@@ -370,6 +390,7 @@
                   <input type="text" id="register-codigoPostal" class="form-input" maxlength="5" placeholder="01234"
                     inputmode="numeric" />
                   <small id="register-cp-status" style="display: none; font-size: 11px; margin-top: 4px;"></small>
+                  <small class="live-field-error" data-live-error-for="register-codigoPostal"></small>
                 </div>
                 <div class="form-group">
                   <label for="register-estado">Estado *</label>
@@ -408,6 +429,7 @@
                     <option value="Yucatán">Yucatán</option>
                     <option value="Zacatecas">Zacatecas</option>
                   </select>
+                  <small class="live-field-error" data-live-error-for="register-estado"></small>
                 </div>
               </div>
 
@@ -420,6 +442,7 @@
                   </select>
                   <input type="text" id="register-municipio" class="form-input"
                     placeholder="Escribir alcaldía o municipio" style="display: none; margin-top: 8px;" />
+                  <small class="live-field-error" data-live-error-for="register-municipio"></small>
                 </div>
                 <div class="form-group">
                   <label for="register-colonia-select">Colonia *</label>
@@ -429,6 +452,7 @@
                   </select>
                   <input type="text" id="register-colonia" class="form-input" placeholder="Escribir colonia"
                     style="display: none; margin-top: 8px;" />
+                  <small class="live-field-error" data-live-error-for="register-colonia"></small>
                 </div>
               </div>
 
@@ -436,10 +460,12 @@
                 <div class="form-group">
                   <label for="register-calle">Calle *</label>
                   <input type="text" id="register-calle" class="form-input" placeholder="Av. Insurgentes Sur" />
+                  <small class="live-field-error" data-live-error-for="register-calle"></small>
                 </div>
                 <div class="form-group">
                   <label for="register-numeroExterior">Num. Ext. *</label>
                   <input type="text" id="register-numeroExterior" class="form-input" placeholder="123" />
+                  <small class="live-field-error" data-live-error-for="register-numeroExterior"></small>
                 </div>
                 <div class="form-group">
                   <label for="register-numeroInterior">Num. Int.</label>
@@ -458,9 +484,9 @@
                     <span id="reg-pass-toggle-icon">👁️</span>
                   </button>
                 </div>
+                <small class="live-field-error" data-live-error-for="register-password"></small>
               </div>
 
-              <!-- Tarjeta de requisitos de seguridad en tiempo real -->
               <div class="kyc-pwd-card">
                 <div class="kyc-pwd-card-title">Requisitos de seguridad</div>
                 <div class="kyc-pwd-grid">
@@ -498,6 +524,7 @@
                     <span id="reg-confirm-toggle-icon">👁️</span>
                   </button>
                 </div>
+                <small class="live-field-error" data-live-error-for="register-confirmPassword"></small>
               </div>
 
               <div class="kyc-actions">
@@ -548,12 +575,11 @@
   </div>
 
   <!-- =========================================================================
-2. VISTAS PRINCIPALES DE LA APLICACIÓN (PANEL BANCARIO + CATÁLOGO / MOVIMIENTOS)
+       2. VISTAS PRINCIPALES DE LA APLICACIÓN
        ========================================================================= -->
   <div id="app-views" style="display: none;">
     <div class="main-container" style="max-width: 1380px;">
       <div class="bank-workspace">
-        <!-- COLUMNA IZQUIERDA: TARJETA DIGITAL Y RESUMEN DE TESORERÍA -->
         <aside class="bank-sidebar">
           <div class="neobank-card">
             <div class="neobank-top">
@@ -610,7 +636,6 @@
           </div>
         </aside>
 
-        <!-- PANEL DERECHO: PESTAÑAS Y SECCIONES -->
         <div class="bank-main-panel">
           <div class="bank-top-tabs">
             <button type="button" class="bank-top-tab active" data-tab="catalogo" onclick="App.switchTab('catalogo')">
@@ -621,16 +646,13 @@
             </button>
           </div>
 
-          <!-- SECCIÓN A: CATÁLOGO DE PRODUCTOS -->
           <section id="section-catalogo" class="view-section active">
             <div class="search-filter-bar">
               <div class="search-input-wrapper">
                 <span class="search-icon">🔍</span>
                 <input type="text" id="search-catalog" placeholder="Buscar por servicio, proveedor o producto...">
               </div>
-              <div class="category-chips" id="category-chips">
-                <!-- Renderizado dinámico de filtros -->
-              </div>
+              <div class="category-chips" id="category-chips"></div>
             </div>
 
             <div id="catalogo-loading"
@@ -647,12 +669,9 @@
               <p>Intente con otro término de búsqueda o seleccione otra categoría.</p>
             </div>
 
-            <div class="products-grid" id="products-grid">
-              <!-- Renderizado dinámico de tarjetas de productos -->
-            </div>
+            <div class="products-grid" id="products-grid"></div>
           </section>
 
-          <!-- SECCIÓN B: HISTORIAL DE COMPRAS (MOVIMIENTOS) -->
           <section id="section-historial" class="view-section">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
               <div>
@@ -676,12 +695,9 @@
               </button>
             </div>
 
-            <div id="history-list">
-              <!-- Renderizado dinámico de tarjetas de historial -->
-            </div>
+            <div id="history-list"></div>
           </section>
 
-          <!-- SECCIÓN C: PERFIL Y CONECTIVIDAD -->
           <section id="section-perfil" class="view-section">
             <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 24px;">
               <div class="dark-card">
@@ -727,7 +743,7 @@
   </div>
 
   <!-- =========================================================================
-3. MODAL DE COMPRA EN 2 PASOS (DATOS + PIN 4 DÍGITOS) CON LOS 4 ESTADOS
+       3. MODAL DE COMPRA EN 2 PASOS
        ========================================================================= -->
   <div id="modal-compra" class="modal-backdrop">
     <div class="modal-dialog">
@@ -737,7 +753,6 @@
       </div>
 
       <div class="modal-body">
-        <!-- PASO 1 DE 2: DATOS DE LA OPERACIÓN -->
         <div id="pago-step-1">
           <div
             style="display:inline-block;background:rgba(37,99,235,0.16);color:#93c5fd;border:1px solid rgba(59,130,246,0.35);font-size:11px;font-weight:700;padding:3px 10px;border-radius:12px;margin-bottom:10px;">
@@ -788,7 +803,6 @@
             style="font-size: 11px; color: var(--text-secondary); text-align: center; margin-top: 4px;"></div>
         </div>
 
-        <!-- PASO 2 DE 2: AUTORIZACIÓN CON PIN DE 4 DÍGITOS -->
         <div id="pago-step-2" style="display: none;">
           <div
             style="display:inline-block;background:rgba(16,185,129,0.15);color:#34d399;border:1px solid rgba(16,185,129,0.35);font-size:11px;font-weight:700;padding:3px 10px;border-radius:12px;margin-bottom:12px;">
@@ -812,7 +826,6 @@
           </div>
         </div>
 
-        <!-- BANNERS DE LOS 4 ESTADOS DE COMPRA -->
         <div id="banner-processing" class="status-banner"
           style="display: none; background: rgba(37, 99, 235, 0.14); color: #93c5fd; border: 1px solid rgba(59, 130, 246, 0.35);">
           ⏳ Procesando con GestoPago y debitando cuenta bancaria...
@@ -864,7 +877,7 @@
   </div>
 
   <!-- =========================================================================
-4. MODAL DE TICKET / COMPROBANTE BANCARIO OFICIAL
+       4. MODAL DE TICKET / COMPROBANTE BANCARIO OFICIAL
        ========================================================================= -->
   <div id="modal-ticket" class="modal-backdrop">
     <div class="modal-dialog">
@@ -916,7 +929,7 @@
   </div>
 
   <!-- =========================================================================
-5. MODAL DE SESIÓN CERRADA / INVALIDADA (HTTP 401 CONTROL SESIÓN ÚNICA)
+       5. MODAL DE SESIÓN CERRADA / INVALIDADA
        ========================================================================= -->
   <div id="modal-session-invalidated" class="modal-backdrop">
     <div class="modal-dialog">
@@ -972,7 +985,6 @@
        ========================================================================= -->
   <div id="modal-seguridad-cuenta" class="modal-backdrop">
     <div class="modal-dialog security-modal-dialog">
-      <!-- VISTA 1: SEGURIDAD DE CUENTA -->
       <div id="seg-vista-menu">
         <div class="modal-header security-modal-header">
           <div class="security-header-left">
@@ -1022,7 +1034,6 @@
         </div>
       </div>
 
-      <!-- VISTA 2: CONFIGURAR NIP DE TARJETA -->
       <div id="seg-vista-nip" style="display: none;">
         <div class="modal-header security-modal-header">
           <div class="security-header-left">

@@ -1,5 +1,9 @@
+import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
+import '../../../config/app_config.dart';
 import '../../../models/onboarding/cliente_create_request.dart';
 import '../../../services/cliente_service.dart';
 import '../../../services/domicilio_service.dart';
@@ -72,6 +76,13 @@ class _RegistroClienteScreenState extends State<RegistroClienteScreen> {
     'Más de \$40,000': 50000.00,
   };
 
+  static final RegExp _nombreRegex = RegExp(r'^[A-Za-zÁÉÍÓÚáéíóúÑñ ]{2,50}$');
+  static final RegExp _curpRegex = RegExp(
+    r'^[A-Z][AEIOUX][A-Z]{2}\d{2}(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])[HM](AS|BC|BS|CC|CL|CM|CS|CH|DF|DG|GT|GR|HG|JC|MC|MN|MS|NT|NL|OC|PL|QT|QR|SP|SL|SR|TC|TS|TL|VZ|YN|ZS|NE)[B-DF-HJ-NP-TV-Z]{3}[A-Z0-9]\d$',
+  );
+  static final RegExp _rfcRegex = RegExp(r'^[A-ZÑ&]{3,4}\d{6}[A-Z0-9]{3}$');
+  static final RegExp _emailRegex = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
+
   final _formKey = GlobalKey<FormState>();
   final _clienteService = ClienteService();
 
@@ -80,6 +91,19 @@ class _RegistroClienteScreenState extends State<RegistroClienteScreen> {
   bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
   String? _stepError;
+
+  final Map<String, String?> _liveErrors = {};
+  final Map<String, String?> _dupErrors = {
+    'curp': null,
+    'rfc': null,
+    'correo': null,
+  };
+  final Map<String, bool> _dupChecking = {
+    'curp': false,
+    'rfc': false,
+    'correo': false,
+  };
+  Timer? _dupDebounce;
 
   // Paso 1
   final _primerNombreController = TextEditingController();
@@ -120,6 +144,7 @@ class _RegistroClienteScreenState extends State<RegistroClienteScreen> {
 
   @override
   void dispose() {
+    _dupDebounce?.cancel();
     _primerNombreController.dispose();
     _segundoNombreController.dispose();
     _apellidoPaternoController.dispose();
@@ -156,6 +181,7 @@ class _RegistroClienteScreenState extends State<RegistroClienteScreen> {
       setState(() {
         _fechaNacimientoController.text = '$y-$m-$d';
       });
+      _touchCampo('fechaNacimiento');
     }
   }
 
@@ -171,103 +197,227 @@ class _RegistroClienteScreenState extends State<RegistroClienteScreen> {
     return edad >= 18;
   }
 
-  String? _validarPaso(int step) {
-    final nombreRegex = RegExp(r'^[A-Za-zÁÉÍÓÚáéíóúÑñ ]{2,50}$');
-
-    if (step == 0) {
-      if (!nombreRegex.hasMatch(_primerNombreController.text.trim())) {
-        return 'El primer nombre debe tener entre 2 y 50 letras.';
-      }
-      final seg = _segundoNombreController.text.trim();
-      if (seg.isNotEmpty && !nombreRegex.hasMatch(seg)) {
-        return 'El segundo nombre debe tener entre 2 y 50 letras.';
-      }
-      if (!nombreRegex.hasMatch(_apellidoPaternoController.text.trim())) {
-        return 'El apellido paterno debe tener entre 2 y 50 letras.';
-      }
-      if (!nombreRegex.hasMatch(_apellidoMaternoController.text.trim())) {
-        return 'El apellido materno debe tener entre 2 y 50 letras.';
-      }
-      final fecha = _fechaNacimientoController.text.trim();
-      if (fecha.isEmpty || !_esMayorDeEdad(fecha)) {
-        return 'Debes ser mayor de 18 años para solicitar la apertura bancaria.';
-      }
-      if (_sexo == null) return 'Selecciona tu sexo.';
-      if (_estadoCivil == null) return 'Selecciona tu estado civil.';
-      return null;
-    }
-
-    if (step == 1) {
-      final curp = _curpController.text.trim().toUpperCase();
-      final rfc = _rfcController.text.trim().toUpperCase();
-      final tel = _telefonoMovilController.text.trim();
-      final correo = _correoController.text.trim();
-
-      final curpRegex = RegExp(
-        r'^[A-Z][AEIOUX][A-Z]{2}\d{2}(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])[HM](AS|BC|BS|CC|CL|CM|CS|CH|DF|DG|GT|GR|HG|JC|MC|MN|MS|NT|NL|OC|PL|QT|QR|SP|SL|SR|TC|TS|TL|VZ|YN|ZS|NE)[B-DF-HJ-NP-TV-Z]{3}[A-Z0-9]\d$',
-      );
-      final rfcRegex = RegExp(r'^[A-ZÑ&]{3,4}\d{6}[A-Z0-9]{3}$');
-      final emailRegex = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
-
-      if (!curpRegex.hasMatch(curp)) {
-        return 'La CURP no cumple con el formato oficial de 18 caracteres.';
-      }
-      if (!rfcRegex.hasMatch(rfc)) {
-        return 'El RFC debe tener 12 o 13 caracteres válidos.';
-      }
-      if (!RegExp(r'^\d{10}$').hasMatch(tel)) {
-        return 'El teléfono móvil debe tener exactamente 10 dígitos.';
-      }
-      if (!emailRegex.hasMatch(correo)) {
-        return 'Ingresa un correo electrónico válido.';
-      }
-      if (_ocupacion == null) return 'Selecciona tu ocupación.';
-      if (_rangoIngresoKey == null) return 'Selecciona tu rango de ingreso mensual.';
-      return null;
-    }
-
-    if (step == 2) {
-      if (!RegExp(r'^\d{5}$').hasMatch(_codigoPostalController.text.trim())) {
-        return 'El código postal debe tener exactamente 5 dígitos.';
-      }
-      if (_estadoSeleccionado == null) return 'Selecciona tu estado.';
-      if (_municipioController.text.trim().isEmpty) {
-        return 'Ingresa tu alcaldía o municipio.';
-      }
-      if (_coloniaController.text.trim().isEmpty) {
-        return 'Ingresa tu colonia.';
-      }
-      if (_calleController.text.trim().isEmpty) {
-        return 'Ingresa tu calle.';
-      }
-      if (_numeroExteriorController.text.trim().isEmpty) {
-        return 'Ingresa el número exterior.';
-      }
-
-      final pwd = _passwordController.text;
-      if (!_pwdHasLen(pwd) ||
-          !_pwdHasUpper(pwd) ||
-          !_pwdHasLower(pwd) ||
-          !_pwdHasDigit(pwd) ||
-          !_pwdHasSymbol(pwd)) {
-        return 'La contraseña no cumple con todos los requisitos de seguridad.';
-      }
-      if (pwd != _confirmPasswordController.text) {
-        return 'La confirmación de contraseña no coincide.';
-      }
-      return null;
-    }
-
-    return null;
-  }
-
   bool _pwdHasLen(String p) => p.length >= 8 && p.length <= 12;
   bool _pwdHasUpper(String p) => RegExp(r'[A-Z]').hasMatch(p);
   bool _pwdHasLower(String p) => RegExp(r'[a-z]').hasMatch(p);
   bool _pwdHasDigit(String p) => RegExp(r'[0-9]').hasMatch(p);
   bool _pwdHasSymbol(String p) => RegExp(r'[^A-Za-z0-9]').hasMatch(p);
 
+  String? _validarCampoEnVivo(String campo) {
+    switch (campo) {
+      case 'primerNombre':
+        final v = _primerNombreController.text.trim();
+        if (v.isEmpty) return 'El primer nombre es obligatorio (2-50 caracteres).';
+        if (!_nombreRegex.hasMatch(v)) return 'Debe tener entre 2 y 50 letras.';
+        return null;
+
+      case 'segundoNombre':
+        final v = _segundoNombreController.text.trim();
+        if (v.isNotEmpty && !_nombreRegex.hasMatch(v)) {
+          return 'Debe tener entre 2 y 50 letras.';
+        }
+        return null;
+
+      case 'apellidoPaterno':
+        final v = _apellidoPaternoController.text.trim();
+        if (v.isEmpty) return 'El apellido paterno es obligatorio (2-50 caracteres).';
+        if (!_nombreRegex.hasMatch(v)) return 'Debe tener entre 2 y 50 letras.';
+        return null;
+
+      case 'apellidoMaterno':
+        final v = _apellidoMaternoController.text.trim();
+        if (v.isEmpty) return 'El apellido materno es obligatorio (2-50 caracteres).';
+        if (!_nombreRegex.hasMatch(v)) return 'Debe tener entre 2 y 50 letras.';
+        return null;
+
+      case 'fechaNacimiento':
+        final f = _fechaNacimientoController.text.trim();
+        if (f.isEmpty) return 'La fecha de nacimiento es obligatoria.';
+        if (!_esMayorDeEdad(f)) return 'Debes ser mayor de 18 años.';
+        return null;
+
+      case 'sexo':
+        return _sexo == null ? 'Selecciona tu sexo.' : null;
+
+      case 'estadoCivil':
+        return _estadoCivil == null ? 'Selecciona tu estado civil.' : null;
+
+      case 'curp':
+        final c = _curpController.text.trim().toUpperCase();
+        if (c.isEmpty) return 'La CURP es obligatoria.';
+        if (!_curpRegex.hasMatch(c)) return 'Formato de CURP inválido (18 caracteres).';
+        if (_dupErrors['curp'] != null) return _dupErrors['curp'];
+        return null;
+
+      case 'rfc':
+        final r = _rfcController.text.trim().toUpperCase();
+        if (r.isEmpty) return 'El RFC es obligatorio.';
+        if (!_rfcRegex.hasMatch(r)) return 'RFC inválido (12 o 13 caracteres).';
+        if (_dupErrors['rfc'] != null) return _dupErrors['rfc'];
+        return null;
+
+      case 'telefono':
+        final t = _telefonoMovilController.text.trim();
+        if (t.isEmpty) return 'El teléfono móvil es obligatorio.';
+        if (!RegExp(r'^\d{10}$').hasMatch(t)) return 'Debe tener exactamente 10 dígitos.';
+        return null;
+
+      case 'correo':
+        final em = _correoController.text.trim();
+        if (em.isEmpty) return 'El correo electrónico es obligatorio.';
+        if (!_emailRegex.hasMatch(em)) return 'Ingresa un correo electrónico válido.';
+        if (_dupErrors['correo'] != null) return _dupErrors['correo'];
+        return null;
+
+      case 'ocupacion':
+        return _ocupacion == null ? 'Selecciona tu ocupación.' : null;
+
+      case 'ingreso':
+        return _rangoIngresoKey == null ? 'Selecciona tu rango de ingreso.' : null;
+
+      case 'cp':
+        final cp = _codigoPostalController.text.trim();
+        if (cp.isEmpty) return 'El código postal es obligatorio.';
+        if (!RegExp(r'^\d{5}$').hasMatch(cp)) return 'Debe tener exactamente 5 dígitos.';
+        return null;
+
+      case 'estado':
+        return _estadoSeleccionado == null ? 'Selecciona tu estado.' : null;
+
+      case 'municipio':
+        return _municipioController.text.trim().isEmpty
+            ? 'Ingresa tu alcaldía o municipio.'
+            : null;
+
+      case 'colonia':
+        return _coloniaController.text.trim().isEmpty
+            ? 'Ingresa tu colonia.'
+            : null;
+
+      case 'calle':
+        return _calleController.text.trim().isEmpty ? 'Ingresa tu calle.' : null;
+
+      case 'numExt':
+        return _numeroExteriorController.text.trim().isEmpty
+            ? 'Ingresa el número exterior.'
+            : null;
+
+      case 'password':
+        final p = _passwordController.text;
+        if (p.isEmpty) return 'La contraseña es obligatoria (8-12 caracteres).';
+        if (!_pwdHasLen(p) ||
+            !_pwdHasUpper(p) ||
+            !_pwdHasLower(p) ||
+            !_pwdHasDigit(p) ||
+            !_pwdHasSymbol(p)) {
+          return 'Cumple todos los requisitos de seguridad (8-12 car.).';
+        }
+        return null;
+
+      case 'confirmPassword':
+        final cpwd = _confirmPasswordController.text;
+        if (cpwd.isEmpty) return 'Confirma tu contraseña.';
+        if (cpwd != _passwordController.text) return 'Las contraseñas no coinciden.';
+        return null;
+
+      default:
+        return null;
+    }
+  }
+
+  void _touchCampo(String campo) {
+    setState(() {
+      _liveErrors[campo] = _validarCampoEnVivo(campo);
+      _stepError = null;
+    });
+  }
+
+  void _programarVerificacionDuplicado(String tipo, String valor) {
+    _dupDebounce?.cancel();
+    setState(() {
+      _dupErrors[tipo] = null;
+      _liveErrors[tipo] = _validarCampoEnVivo(tipo);
+    });
+
+    final limpio = tipo == 'correo'
+        ? valor.trim().toLowerCase()
+        : valor.trim().toUpperCase();
+    if (tipo == 'curp' && !_curpRegex.hasMatch(limpio)) return;
+    if (tipo == 'rfc' && !_rfcRegex.hasMatch(limpio)) return;
+    if (tipo == 'correo' && !_emailRegex.hasMatch(limpio)) return;
+
+    _dupDebounce = Timer(const Duration(milliseconds: 500), () async {
+      if (!mounted) return;
+      setState(() => _dupChecking[tipo] = true);
+      try {
+        final uri = Uri.parse(
+          '${AppConfig.baseUrl}/clientes/disponibilidad?campo=$tipo&valor=${Uri.encodeComponent(limpio)}',
+        );
+        final res = await http.get(uri).timeout(const Duration(seconds: 8));
+        if (!mounted) return;
+        if (res.statusCode == 200) {
+          final body = jsonDecode(res.body);
+          final existe = body is Map &&
+              (body['existe'] == true ||
+                  body['registrado'] == true ||
+                  body['disponible'] == false);
+          if (existe) {
+            final label = tipo == 'curp'
+                ? 'Esta CURP ya está registrada.'
+                : (tipo == 'rfc'
+                    ? 'Este RFC ya está registrado.'
+                    : 'Este correo electrónico ya está registrado.');
+            setState(() {
+              _dupErrors[tipo] = label;
+              _liveErrors[tipo] = label;
+            });
+          }
+        }
+      } catch (_) {
+        // No bloquea si el endpoint aún no está expuesto en el backend
+      } finally {
+        if (mounted) setState(() => _dupChecking[tipo] = false);
+      }
+    });
+  }
+
+  String? _validarPaso(int step) {
+    final campos = step == 0
+        ? [
+            'primerNombre',
+            'segundoNombre',
+            'apellidoPaterno',
+            'apellidoMaterno',
+            'fechaNacimiento',
+            'sexo',
+            'estadoCivil',
+          ]
+        : step == 1
+            ? ['curp', 'rfc', 'telefono', 'correo', 'ocupacion', 'ingreso']
+            : [
+                'cp',
+                'estado',
+                'municipio',
+                'colonia',
+                'calle',
+                'numExt',
+                'password',
+                'confirmPassword',
+              ];
+
+    String? primerError;
+    setState(() {
+      for (final c in campos) {
+        final err = _validarCampoEnVivo(c);
+        _liveErrors[c] = err;
+        primerError ??= err;
+      }
+    });
+    return primerError;
+  }
+
   Future<void> _onCpInput(String cp) async {
+    _touchCampo('cp');
     final clean = cp.replaceAll(RegExp(r'[^0-9]'), '');
     if (clean.length < 5) {
       setState(() {
@@ -293,6 +443,9 @@ class _RegistroClienteScreenState extends State<RegistroClienteScreen> {
         _cpLoading = false;
         _cpStatus = '✓ C.P. $clean localizado: $resumen';
       });
+      _touchCampo('estado');
+      _touchCampo('municipio');
+      _touchCampo('colonia');
     } else {
       setState(() {
         _cpLoading = false;
@@ -335,6 +488,9 @@ class _RegistroClienteScreenState extends State<RegistroClienteScreen> {
       _coloniaController.clear();
       _coloniaManual = false;
     });
+    _touchCampo('estado');
+    _touchCampo('municipio');
+    _touchCampo('colonia');
   }
 
   void _onMunicipioChange(String? mun) {
@@ -348,6 +504,8 @@ class _RegistroClienteScreenState extends State<RegistroClienteScreen> {
         _coloniaController.clear();
         _coloniaManual = true;
       });
+      _touchCampo('municipio');
+      _touchCampo('colonia');
       return;
     }
     if (mun == null) return;
@@ -367,6 +525,11 @@ class _RegistroClienteScreenState extends State<RegistroClienteScreen> {
         _cpStatus = 'C.P. sugerido ($cpSugerido) para $mun';
       }
     });
+    _touchCampo('municipio');
+    _touchCampo('colonia');
+    if (_codigoPostalController.text.trim().isNotEmpty) {
+      _touchCampo('cp');
+    }
   }
 
   void _onColoniaChange(String? col) {
@@ -376,6 +539,7 @@ class _RegistroClienteScreenState extends State<RegistroClienteScreen> {
         _coloniaSeleccionada = null;
         _coloniaController.clear();
       });
+      _touchCampo('colonia');
       return;
     }
     if (col == null) return;
@@ -384,6 +548,7 @@ class _RegistroClienteScreenState extends State<RegistroClienteScreen> {
       _coloniaManual = false;
       _coloniaController.text = col;
     });
+    _touchCampo('colonia');
   }
 
   void _siguientePaso() {
@@ -483,11 +648,19 @@ class _RegistroClienteScreenState extends State<RegistroClienteScreen> {
     }
   }
 
-  InputDecoration _darkInputDecoration(String label, {String? hint, Widget? suffixIcon}) {
+  InputDecoration _darkInputDecoration(
+    String label, {
+    String? hint,
+    Widget? suffixIcon,
+    String? errorText,
+  }) {
     return InputDecoration(
       labelText: label,
       hintText: hint,
       suffixIcon: suffixIcon,
+      errorText: errorText,
+      errorMaxLines: 2,
+      errorStyle: const TextStyle(color: Color(0xFFF87171), fontSize: 11),
       filled: true,
       fillColor: _inputDark,
       labelStyle: const TextStyle(color: Color(0xFFD1D5DB), fontSize: 13),
@@ -504,6 +677,14 @@ class _RegistroClienteScreenState extends State<RegistroClienteScreen> {
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(10),
         borderSide: const BorderSide(color: _blueAccent, width: 1.8),
+      ),
+      errorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: const BorderSide(color: Color(0xFFF87171)),
+      ),
+      focusedErrorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: const BorderSide(color: Color(0xFFF87171), width: 1.8),
       ),
     );
   }
@@ -607,12 +788,18 @@ class _RegistroClienteScreenState extends State<RegistroClienteScreen> {
         ),
         const SizedBox(height: 16),
         Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
               child: TextFormField(
                 controller: _primerNombreController,
                 style: const TextStyle(color: Colors.white),
-                decoration: _darkInputDecoration('Primer Nombre *', hint: 'Juan'),
+                onChanged: (_) => _touchCampo('primerNombre'),
+                decoration: _darkInputDecoration(
+                  'Primer Nombre *',
+                  hint: 'Juan',
+                  errorText: _liveErrors['primerNombre'],
+                ),
               ),
             ),
             const SizedBox(width: 12),
@@ -620,19 +807,30 @@ class _RegistroClienteScreenState extends State<RegistroClienteScreen> {
               child: TextFormField(
                 controller: _segundoNombreController,
                 style: const TextStyle(color: Colors.white),
-                decoration: _darkInputDecoration('Segundo Nombre', hint: 'Opcional'),
+                onChanged: (_) => _touchCampo('segundoNombre'),
+                decoration: _darkInputDecoration(
+                  'Segundo Nombre',
+                  hint: 'Opcional',
+                  errorText: _liveErrors['segundoNombre'],
+                ),
               ),
             ),
           ],
         ),
         const SizedBox(height: 14),
         Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
               child: TextFormField(
                 controller: _apellidoPaternoController,
                 style: const TextStyle(color: Colors.white),
-                decoration: _darkInputDecoration('Apellido Paterno *', hint: 'Gómez'),
+                onChanged: (_) => _touchCampo('apellidoPaterno'),
+                decoration: _darkInputDecoration(
+                  'Apellido Paterno *',
+                  hint: 'Gómez',
+                  errorText: _liveErrors['apellidoPaterno'],
+                ),
               ),
             ),
             const SizedBox(width: 12),
@@ -640,7 +838,12 @@ class _RegistroClienteScreenState extends State<RegistroClienteScreen> {
               child: TextFormField(
                 controller: _apellidoMaternoController,
                 style: const TextStyle(color: Colors.white),
-                decoration: _darkInputDecoration('Apellido Materno *', hint: 'López'),
+                onChanged: (_) => _touchCampo('apellidoMaterno'),
+                decoration: _darkInputDecoration(
+                  'Apellido Materno *',
+                  hint: 'López',
+                  errorText: _liveErrors['apellidoMaterno'],
+                ),
               ),
             ),
           ],
@@ -654,6 +857,7 @@ class _RegistroClienteScreenState extends State<RegistroClienteScreen> {
           decoration: _darkInputDecoration(
             'Fecha de Nacimiento (Mayor de 18 años) *',
             hint: 'YYYY-MM-DD',
+            errorText: _liveErrors['fechaNacimiento'],
             suffixIcon: IconButton(
               icon: const Icon(Icons.calendar_today, color: Color(0xFF9CA3AF)),
               onPressed: _seleccionarFecha,
@@ -662,18 +866,22 @@ class _RegistroClienteScreenState extends State<RegistroClienteScreen> {
         ),
         const SizedBox(height: 14),
         Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
               child: DropdownButtonFormField<String>(
                 initialValue: _sexo,
                 dropdownColor: _cardDark,
                 style: const TextStyle(color: Colors.white),
-                decoration: _darkInputDecoration('Sexo *'),
+                decoration: _darkInputDecoration('Sexo *', errorText: _liveErrors['sexo']),
                 items: const [
                   DropdownMenuItem(value: 'H', child: Text('Hombre')),
                   DropdownMenuItem(value: 'M', child: Text('Mujer')),
                 ],
-                onChanged: (v) => setState(() => _sexo = v),
+                onChanged: (v) {
+                  setState(() => _sexo = v);
+                  _touchCampo('sexo');
+                },
               ),
             ),
             const SizedBox(width: 12),
@@ -682,7 +890,10 @@ class _RegistroClienteScreenState extends State<RegistroClienteScreen> {
                 initialValue: _estadoCivil,
                 dropdownColor: _cardDark,
                 style: const TextStyle(color: Colors.white),
-                decoration: _darkInputDecoration('Estado Civil *'),
+                decoration: _darkInputDecoration(
+                  'Estado Civil *',
+                  errorText: _liveErrors['estadoCivil'],
+                ),
                 items: const [
                   DropdownMenuItem(value: 'S', child: Text('Soltero(a)')),
                   DropdownMenuItem(value: 'C', child: Text('Casado(a)')),
@@ -690,7 +901,10 @@ class _RegistroClienteScreenState extends State<RegistroClienteScreen> {
                   DropdownMenuItem(value: 'V', child: Text('Viudo(a)')),
                   DropdownMenuItem(value: 'U', child: Text('Unión Libre')),
                 ],
-                onChanged: (v) => setState(() => _estadoCivil = v),
+                onChanged: (v) {
+                  setState(() => _estadoCivil = v);
+                  _touchCampo('estadoCivil');
+                },
               ),
             ),
           ],
@@ -727,6 +941,7 @@ class _RegistroClienteScreenState extends State<RegistroClienteScreen> {
         ),
         const SizedBox(height: 16),
         Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
               child: TextFormField(
@@ -742,9 +957,26 @@ class _RegistroClienteScreenState extends State<RegistroClienteScreen> {
                       selection: TextSelection.collapsed(offset: upper.length),
                     );
                   }
+                  _programarVerificacionDuplicado('curp', upper);
                 },
-                decoration: _darkInputDecoration('CURP (18 caracteres) *', hint: 'GOGL800101HMNLRR09')
-                    .copyWith(counterText: ''),
+                decoration: _darkInputDecoration(
+                  'CURP (18 caracteres) *',
+                  hint: 'GOGL800101HMNLRR09',
+                  errorText: _liveErrors['curp'],
+                  suffixIcon: _dupChecking['curp'] == true
+                      ? const Padding(
+                          padding: EdgeInsets.all(12),
+                          child: SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Color(0xFF60A5FA),
+                            ),
+                          ),
+                        )
+                      : null,
+                ).copyWith(counterText: ''),
               ),
             ),
             const SizedBox(width: 12),
@@ -762,9 +994,26 @@ class _RegistroClienteScreenState extends State<RegistroClienteScreen> {
                       selection: TextSelection.collapsed(offset: upper.length),
                     );
                   }
+                  _programarVerificacionDuplicado('rfc', upper);
                 },
-                decoration: _darkInputDecoration('RFC (12-13 car.) *', hint: 'GOGJ800101ABC')
-                    .copyWith(counterText: ''),
+                decoration: _darkInputDecoration(
+                  'RFC (12-13 car.) *',
+                  hint: 'GOGJ800101ABC',
+                  errorText: _liveErrors['rfc'],
+                  suffixIcon: _dupChecking['rfc'] == true
+                      ? const Padding(
+                          padding: EdgeInsets.all(12),
+                          child: SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Color(0xFF60A5FA),
+                            ),
+                          ),
+                        )
+                      : null,
+                ).copyWith(counterText: ''),
               ),
             ),
           ],
@@ -776,18 +1025,41 @@ class _RegistroClienteScreenState extends State<RegistroClienteScreen> {
           inputFormatters: [FilteringTextInputFormatter.digitsOnly],
           maxLength: 10,
           style: const TextStyle(color: Colors.white),
-          decoration: _darkInputDecoration('Teléfono Móvil (10 dígitos) *', hint: '5512345678')
-              .copyWith(counterText: ''),
+          onChanged: (_) => _touchCampo('telefono'),
+          decoration: _darkInputDecoration(
+            'Teléfono Móvil (10 dígitos) *',
+            hint: '5512345678',
+            errorText: _liveErrors['telefono'],
+          ).copyWith(counterText: ''),
         ),
         const SizedBox(height: 14),
         TextFormField(
           controller: _correoController,
           keyboardType: TextInputType.emailAddress,
           style: const TextStyle(color: Colors.white),
-          decoration: _darkInputDecoration('Correo Electrónico *', hint: 'usuario@correo.com'),
+          onChanged: (v) => _programarVerificacionDuplicado('correo', v),
+          decoration: _darkInputDecoration(
+            'Correo Electrónico *',
+            hint: 'usuario@correo.com',
+            errorText: _liveErrors['correo'],
+            suffixIcon: _dupChecking['correo'] == true
+                ? const Padding(
+                    padding: EdgeInsets.all(12),
+                    child: SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Color(0xFF60A5FA),
+                      ),
+                    ),
+                  )
+                : null,
+          ),
         ),
         const SizedBox(height: 14),
         Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
               child: DropdownButtonFormField<String>(
@@ -795,11 +1067,22 @@ class _RegistroClienteScreenState extends State<RegistroClienteScreen> {
                 isExpanded: true,
                 dropdownColor: _cardDark,
                 style: const TextStyle(color: Colors.white),
-                decoration: _darkInputDecoration('Ocupación *'),
+                decoration: _darkInputDecoration(
+                  'Ocupación *',
+                  errorText: _liveErrors['ocupacion'],
+                ),
                 items: _ocupaciones
-                    .map((o) => DropdownMenuItem(value: o, child: Text(o, overflow: TextOverflow.ellipsis)))
+                    .map(
+                      (o) => DropdownMenuItem(
+                        value: o,
+                        child: Text(o, overflow: TextOverflow.ellipsis),
+                      ),
+                    )
                     .toList(),
-                onChanged: (v) => setState(() => _ocupacion = v),
+                onChanged: (v) {
+                  setState(() => _ocupacion = v);
+                  _touchCampo('ocupacion');
+                },
               ),
             ),
             const SizedBox(width: 12),
@@ -809,11 +1092,22 @@ class _RegistroClienteScreenState extends State<RegistroClienteScreen> {
                 isExpanded: true,
                 dropdownColor: _cardDark,
                 style: const TextStyle(color: Colors.white),
-                decoration: _darkInputDecoration('Rango de Ingreso *'),
+                decoration: _darkInputDecoration(
+                  'Rango de Ingreso *',
+                  errorText: _liveErrors['ingreso'],
+                ),
                 items: _rangosIngreso.keys
-                    .map((k) => DropdownMenuItem(value: k, child: Text(k, overflow: TextOverflow.ellipsis)))
+                    .map(
+                      (k) => DropdownMenuItem(
+                        value: k,
+                        child: Text(k, overflow: TextOverflow.ellipsis),
+                      ),
+                    )
                     .toList(),
-                onChanged: (v) => setState(() => _rangoIngresoKey = v),
+                onChanged: (v) {
+                  setState(() => _rangoIngresoKey = v);
+                  _touchCampo('ingreso');
+                },
               ),
             ),
           ],
@@ -896,6 +1190,7 @@ class _RegistroClienteScreenState extends State<RegistroClienteScreen> {
         const SizedBox(height: 16),
 
         Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
               flex: 2,
@@ -906,20 +1201,24 @@ class _RegistroClienteScreenState extends State<RegistroClienteScreen> {
                 maxLength: 5,
                 style: const TextStyle(color: Colors.white),
                 onChanged: _onCpInput,
-                decoration: _darkInputDecoration('C.P. (5 dígitos) *', hint: '01234')
-                    .copyWith(
-                  counterText: '',
+                decoration: _darkInputDecoration(
+                  'C.P. (5 dígitos) *',
+                  hint: '01234',
+                  errorText: _liveErrors['cp'],
                   suffixIcon: _cpLoading
                       ? const Padding(
                           padding: EdgeInsets.all(12),
                           child: SizedBox(
                             width: 16,
                             height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF60A5FA)),
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Color(0xFF60A5FA),
+                            ),
                           ),
                         )
                       : null,
-                ),
+                ).copyWith(counterText: ''),
               ),
             ),
             const SizedBox(width: 12),
@@ -931,10 +1230,21 @@ class _RegistroClienteScreenState extends State<RegistroClienteScreen> {
                 isExpanded: true,
                 dropdownColor: _cardDark,
                 style: const TextStyle(color: Colors.white),
-                decoration: _darkInputDecoration('Estado *'),
-                hint: const Text('Selecciona', style: TextStyle(color: Color(0xFF6B7280))),
+                decoration: _darkInputDecoration(
+                  'Estado *',
+                  errorText: _liveErrors['estado'],
+                ),
+                hint: const Text(
+                  'Selecciona',
+                  style: TextStyle(color: Color(0xFF6B7280)),
+                ),
                 items: _estadosMexico
-                    .map((e) => DropdownMenuItem(value: e, child: Text(e, overflow: TextOverflow.ellipsis)))
+                    .map(
+                      (e) => DropdownMenuItem(
+                        value: e,
+                        child: Text(e, overflow: TextOverflow.ellipsis),
+                      ),
+                    )
                     .toList(),
                 onChanged: _onEstadoChange,
               ),
@@ -948,7 +1258,9 @@ class _RegistroClienteScreenState extends State<RegistroClienteScreen> {
             _cpStatus,
             style: TextStyle(
               fontSize: 11,
-              color: _cpStatus.startsWith('✓') ? const Color(0xFF34D399) : const Color(0xFFFBBF24),
+              color: _cpStatus.startsWith('✓')
+                  ? const Color(0xFF34D399)
+                  : const Color(0xFFFBBF24),
             ),
           ),
         ],
@@ -961,15 +1273,27 @@ class _RegistroClienteScreenState extends State<RegistroClienteScreen> {
             isExpanded: true,
             dropdownColor: _cardDark,
             style: const TextStyle(color: Colors.white),
-            decoration: _darkInputDecoration('Alcaldía / Municipio *'),
-            hint: const Text('Selecciona alcaldía / municipio', style: TextStyle(color: Color(0xFF6B7280))),
+            decoration: _darkInputDecoration(
+              'Alcaldía / Municipio *',
+              errorText: _liveErrors['municipio'],
+            ),
+            hint: const Text(
+              'Selecciona alcaldía / municipio',
+              style: TextStyle(color: Color(0xFF6B7280)),
+            ),
             items: [
               ..._municipiosDisponibles.map(
-                (m) => DropdownMenuItem(value: m, child: Text(m, overflow: TextOverflow.ellipsis)),
+                (m) => DropdownMenuItem(
+                  value: m,
+                  child: Text(m, overflow: TextOverflow.ellipsis),
+                ),
               ),
               const DropdownMenuItem(
                 value: '__MANUAL__',
-                child: Text('Otra / Ingresar manualmente', style: TextStyle(color: Color(0xFF60A5FA))),
+                child: Text(
+                  'Otra / Ingresar manualmente',
+                  style: TextStyle(color: Color(0xFF60A5FA)),
+                ),
               ),
             ],
             onChanged: _onMunicipioChange,
@@ -978,16 +1302,22 @@ class _RegistroClienteScreenState extends State<RegistroClienteScreen> {
           TextFormField(
             controller: _municipioController,
             style: const TextStyle(color: Colors.white),
-            decoration: _darkInputDecoration('Alcaldía / Municipio *', hint: 'Escribir alcaldía o municipio')
-                .copyWith(
+            onChanged: (_) => _touchCampo('municipio'),
+            decoration: _darkInputDecoration(
+              'Alcaldía / Municipio *',
+              hint: 'Escribir alcaldía o municipio',
+              errorText: _liveErrors['municipio'],
               suffixIcon: _municipioManual
                   ? IconButton(
                       icon: const Icon(Icons.list, color: Color(0xFF60A5FA), size: 20),
                       tooltip: 'Volver al selector',
-                      onPressed: () => setState(() {
-                        _municipioManual = false;
-                        _municipioController.clear();
-                      }),
+                      onPressed: () {
+                        setState(() {
+                          _municipioManual = false;
+                          _municipioController.clear();
+                        });
+                        _touchCampo('municipio');
+                      },
                     )
                   : null,
             ),
@@ -1002,15 +1332,27 @@ class _RegistroClienteScreenState extends State<RegistroClienteScreen> {
             isExpanded: true,
             dropdownColor: _cardDark,
             style: const TextStyle(color: Colors.white),
-            decoration: _darkInputDecoration('Colonia *'),
-            hint: const Text('Selecciona colonia', style: TextStyle(color: Color(0xFF6B7280))),
+            decoration: _darkInputDecoration(
+              'Colonia *',
+              errorText: _liveErrors['colonia'],
+            ),
+            hint: const Text(
+              'Selecciona colonia',
+              style: TextStyle(color: Color(0xFF6B7280)),
+            ),
             items: [
               ..._coloniasDisponibles.map(
-                (c) => DropdownMenuItem(value: c, child: Text(c, overflow: TextOverflow.ellipsis)),
+                (c) => DropdownMenuItem(
+                  value: c,
+                  child: Text(c, overflow: TextOverflow.ellipsis),
+                ),
               ),
               const DropdownMenuItem(
                 value: '__MANUAL__',
-                child: Text('Otra / Ingresar manualmente', style: TextStyle(color: Color(0xFF60A5FA))),
+                child: Text(
+                  'Otra / Ingresar manualmente',
+                  style: TextStyle(color: Color(0xFF60A5FA)),
+                ),
               ),
             ],
             onChanged: _onColoniaChange,
@@ -1019,16 +1361,22 @@ class _RegistroClienteScreenState extends State<RegistroClienteScreen> {
           TextFormField(
             controller: _coloniaController,
             style: const TextStyle(color: Colors.white),
-            decoration: _darkInputDecoration('Colonia *', hint: 'Escribir colonia')
-                .copyWith(
+            onChanged: (_) => _touchCampo('colonia'),
+            decoration: _darkInputDecoration(
+              'Colonia *',
+              hint: 'Escribir colonia',
+              errorText: _liveErrors['colonia'],
               suffixIcon: _coloniaManual && _coloniasDisponibles.isNotEmpty
                   ? IconButton(
                       icon: const Icon(Icons.list, color: Color(0xFF60A5FA), size: 20),
                       tooltip: 'Volver al selector',
-                      onPressed: () => setState(() {
-                        _coloniaManual = false;
-                        _coloniaController.clear();
-                      }),
+                      onPressed: () {
+                        setState(() {
+                          _coloniaManual = false;
+                          _coloniaController.clear();
+                        });
+                        _touchCampo('colonia');
+                      },
                     )
                   : null,
             ),
@@ -1037,13 +1385,19 @@ class _RegistroClienteScreenState extends State<RegistroClienteScreen> {
         const SizedBox(height: 14),
 
         Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
               flex: 2,
               child: TextFormField(
                 controller: _calleController,
                 style: const TextStyle(color: Colors.white),
-                decoration: _darkInputDecoration('Calle *', hint: 'Av. Insurgentes'),
+                onChanged: (_) => _touchCampo('calle'),
+                decoration: _darkInputDecoration(
+                  'Calle *',
+                  hint: 'Av. Insurgentes',
+                  errorText: _liveErrors['calle'],
+                ),
               ),
             ),
             const SizedBox(width: 8),
@@ -1051,7 +1405,12 @@ class _RegistroClienteScreenState extends State<RegistroClienteScreen> {
               child: TextFormField(
                 controller: _numeroExteriorController,
                 style: const TextStyle(color: Colors.white),
-                decoration: _darkInputDecoration('Num. Ext. *', hint: '123'),
+                onChanged: (_) => _touchCampo('numExt'),
+                decoration: _darkInputDecoration(
+                  'Num. Ext. *',
+                  hint: '123',
+                  errorText: _liveErrors['numExt'],
+                ),
               ),
             ),
             const SizedBox(width: 8),
@@ -1071,16 +1430,26 @@ class _RegistroClienteScreenState extends State<RegistroClienteScreen> {
           obscureText: _obscurePassword,
           maxLength: 12,
           style: const TextStyle(color: Colors.white),
-          onChanged: (_) => setState(() {}),
+          onChanged: (_) {
+            setState(() {
+              _liveErrors['password'] = _validarCampoEnVivo('password');
+              if (_confirmPasswordController.text.isNotEmpty) {
+                _liveErrors['confirmPassword'] =
+                    _validarCampoEnVivo('confirmPassword');
+              }
+            });
+          },
           decoration: _darkInputDecoration(
             'Contraseña de Acceso (8-12 car.) *',
             hint: '••••••••',
+            errorText: _liveErrors['password'],
             suffixIcon: IconButton(
               icon: Icon(
                 _obscurePassword ? Icons.visibility_off : Icons.visibility,
                 color: const Color(0xFF9CA3AF),
               ),
-              onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+              onPressed: () =>
+                  setState(() => _obscurePassword = !_obscurePassword),
             ),
           ).copyWith(counterText: ''),
         ),
@@ -1127,15 +1496,19 @@ class _RegistroClienteScreenState extends State<RegistroClienteScreen> {
           obscureText: _obscureConfirmPassword,
           maxLength: 12,
           style: const TextStyle(color: Colors.white),
+          onChanged: (_) => _touchCampo('confirmPassword'),
           decoration: _darkInputDecoration(
             'Confirmar Contraseña *',
             hint: '••••••••',
+            errorText: _liveErrors['confirmPassword'],
             suffixIcon: IconButton(
               icon: Icon(
                 _obscureConfirmPassword ? Icons.visibility_off : Icons.visibility,
                 color: const Color(0xFF9CA3AF),
               ),
-              onPressed: () => setState(() => _obscureConfirmPassword = !_obscureConfirmPassword),
+              onPressed: () => setState(
+                () => _obscureConfirmPassword = !_obscureConfirmPassword,
+              ),
             ),
           ).copyWith(counterText: ''),
         ),
@@ -1167,7 +1540,10 @@ class _RegistroClienteScreenState extends State<RegistroClienteScreen> {
                     ? const SizedBox(
                         width: 20,
                         height: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
                       )
                     : const Text(
                         'Solicitar Apertura Bancaria',
@@ -1296,7 +1672,9 @@ class _RegistroClienteScreenState extends State<RegistroClienteScreen> {
                             decoration: BoxDecoration(
                               color: Colors.red.withValues(alpha: 0.15),
                               borderRadius: BorderRadius.circular(10),
-                              border: Border.all(color: Colors.red.shade400.withValues(alpha: 0.5)),
+                              border: Border.all(
+                                color: Colors.red.shade400.withValues(alpha: 0.5),
+                              ),
                             ),
                             child: Text(
                               _stepError!,
